@@ -216,3 +216,6 @@ __marimo__/
 
 # Raikou runtime logs (per-example)
 examples/*/raikou/logs/
+
+# Testbed CA artifacts (regenerated via generate-certs.sh)
+examples/*/raikou/testbed-ca/pki/
