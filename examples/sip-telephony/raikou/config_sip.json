@@ -1,0 +1,92 @@
+{
+    "_comment": "Raikou OVS topology. Containers connect via OVS bridges, NOT Docker networks. Test traffic flows through these bridges.",
+    "bridge": {
+        "mgmt": {
+            "iprange": "192.168.55.0/24",
+            "ipaddress": "192.168.55.1/24"
+        },
+        "sip-segment": {}
+    },
+    "container": {
+        "sip-dns": [
+            {
+                "bridge": "mgmt",
+                "iface": "eth0",
+                "ipaddress": "192.168.55.2/24"
+            },
+            {
+                "bridge": "sip-segment",
+                "iface": "eth-sip",
+                "ipaddress": "172.25.1.2/24",
+                "gateway": "172.25.1.5"
+            }
+        ],
+        "sipcenter": [
+            {
+                "bridge": "mgmt",
+                "iface": "eth0",
+                "ipaddress": "192.168.55.5/24"
+            },
+            {
+                "bridge": "sip-segment",
+                "iface": "eth-sip",
+                "ipaddress": "172.25.1.5/24",
+                "ip6address": "2001:dead:beef:2::5/64"
+            }
+        ],
+        "voicemail": [
+            {
+                "bridge": "mgmt",
+                "iface": "eth0",
+                "ipaddress": "192.168.55.6/24"
+            },
+            {
+                "bridge": "sip-segment",
+                "iface": "eth-sip",
+                "ipaddress": "172.25.1.6/24",
+                "ip6address": "2001:dead:beef:2::6/64",
+                "gateway": "172.25.1.5"
+            }
+        ],
+        "phone1": [
+            {
+                "bridge": "mgmt",
+                "iface": "eth0",
+                "ipaddress": "192.168.55.10/24"
+            },
+            {
+                "bridge": "sip-segment",
+                "iface": "eth-sip",
+                "ipaddress": "172.25.1.10/24",
+                "gateway": "172.25.1.5"
+            }
+        ],
+        "phone2": [
+            {
+                "bridge": "mgmt",
+                "iface": "eth0",
+                "ipaddress": "192.168.55.11/24"
+            },
+            {
+                "bridge": "sip-segment",
+                "iface": "eth-sip",
+                "ipaddress": "172.25.1.11/24",
+                "gateway": "172.25.1.5"
+            }
+        ],
+        "phone3": [
+            {
+                "bridge": "mgmt",
+                "iface": "eth0",
+                "ipaddress": "192.168.55.12/24"
+            },
+            {
+                "bridge": "sip-segment",
+                "iface": "eth-sip",
+                "ipaddress": "172.25.1.12/24",
+                "gateway": "172.25.1.5"
+            }
+        ]
+    },
+    "vlan_translations": []
+}

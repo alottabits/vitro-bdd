@@ -1,0 +1,38 @@
+{
+    "sip-telephony": {
+        "devices": [
+            {
+                "name": "sipcenter",
+                "type": "linux_sip_server",
+                "connection_type": "local_cmd",
+                "conn_cmd": ["docker exec -i sipcenter bash -i"],
+                "ipv4_addr": "172.25.1.5",
+                "ipv6_addr": "2001:dead:beef:2::5"
+            },
+            {
+                "name": "phone1",
+                "type": "linux_sip_phone",
+                "connection_type": "local_cmd",
+                "conn_cmd": ["docker exec -i phone1 bash -i"],
+                "number": "1000",
+                "sipserver_registrar_host": "sipcenter"
+            },
+            {
+                "name": "phone2",
+                "type": "linux_sip_phone",
+                "connection_type": "local_cmd",
+                "conn_cmd": ["docker exec -i phone2 bash -i"],
+                "number": "2000",
+                "sipserver_registrar_host": "sipcenter"
+            },
+            {
+                "name": "phone3",
+                "type": "linux_sip_phone",
+                "connection_type": "local_cmd",
+                "conn_cmd": ["docker exec -i phone3 bash -i"],
+                "number": "3000",
+                "sipserver_registrar_host": "sipcenter"
+            }
+        ]
+    }
+}

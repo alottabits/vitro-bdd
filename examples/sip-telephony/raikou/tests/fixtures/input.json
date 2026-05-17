@@ -1,0 +1,31 @@
+{
+    "bridge": {
+        "mgmt": { "iprange": "192.168.55.0/24", "ipaddress": "192.168.55.1/24" },
+        "sip-segment": {}
+    },
+    "container": {
+        "sipcenter": [
+            { "bridge": "mgmt", "iface": "eth0", "ipaddress": "192.168.55.5/24" },
+            { "bridge": "sip-segment", "iface": "eth1",
+              "ipaddress": "172.25.1.5/24",
+              "ip6address": "2001:dead:beef:2::5/64" }
+        ],
+        "voicemail": [
+            { "bridge": "mgmt", "iface": "eth0", "ipaddress": "192.168.55.6/24" },
+            { "bridge": "sip-segment", "iface": "eth1",
+              "ipaddress": "172.25.1.6/24",
+              "ip6address": "2001:dead:beef:2::6/64" }
+        ],
+        "phone1": [
+            { "bridge": "mgmt", "iface": "eth0", "ipaddress": "192.168.55.10/24" },
+            { "bridge": "sip-segment", "iface": "eth1", "ipaddress": "172.25.1.10/24" }
+        ],
+        "sip-dns": [
+            { "bridge": "sip-segment", "iface": "eth1", "ipaddress": "172.25.1.2/24" }
+        ],
+        "orchestrator-only": [
+            { "bridge": "mgmt", "iface": "eth0", "ipaddress": "192.168.55.99/24" }
+        ]
+    },
+    "vlan_translations": []
+}

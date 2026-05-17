@@ -1,0 +1,190 @@
+# SIP Telephony Testbed
+# Management Network Isolation: all containers use network_mode: none; Raikou
+# OVS manages mgmt (192.168.55.0/24) and one test bridge (sip-segment,
+# 172.25.1.0/24). Host accesses container services via the mgmt bridge IPs.
+#
+# DNS: sip-dns:v1.0.0 resolves names on the sip-segment so containers can
+# reference each other by host name. DNS_IPv4=172.25.1.2 is passed to every
+# SIP consumer; images that support it (sip v1.3.0, voicemail v1.0.2+) switch
+# to DNS-backed resolv.conf. The voicemail image below is pinned to v1.0.2
+# — older pins (v1.0.1) continue to work in DNS-less testbeds.
+#
+# Usage: docker compose -p palco-bdd-sip -f docker-compose-sip.yaml up -d
+
+name: palco-bdd-sip
+---
+services:
+
+    sip-dns:
+        image: ghcr.io/alottabits/test-components/sip-dns:v1.0.0
+        container_name: sip-dns
+        hostname: sip-dns
+        network_mode: none
+        environment:
+            - DNS_IPv4=172.25.1.2
+            - LEGACY=yes
+            - TIMEOUT=60
+        volumes:
+            - ./zone/sip-segment.conf:/etc/dnsmasq.d/sip-segment.conf:ro
+        restart: unless-stopped
+        deploy:
+            resources:
+                limits:
+                    cpus: '0.25'
+                    memory: 64M
+
+    sipcenter:
+        image: ghcr.io/alottabits/test-components/sip:v1.3.0
+        container_name: sipcenter
+        network_mode: none
+        depends_on:
+            - sip-dns
+        environment:
+            - KAM_LISTEN_IPv4=172.25.1.5
+            - KAM_LISTEN_IPv6=2001:dead:beef:2::5
+            - KAM_LISTEN_ALIAS=sipcenter.boardfarm.com
+            - DNS_IPv4=172.25.1.2
+            - LEGACY=yes
+        privileged: true
+        hostname: sipcenter
+        deploy:
+            resources:
+                limits:
+                    cpus: '1.0'
+                    memory: 512M
+
+    voicemail:
+        image: ghcr.io/alottabits/test-components/voicemail:v1.0.2
+        container_name: voicemail
+        hostname: voicemail
+        network_mode: none
+        depends_on:
+            - sipcenter
+            - sip-dns
+        environment:
+            - SIP_PROXY_IPV4=172.25.1.5
+            - SIP_PROXY_IPV6=2001:dead:beef:2::5
+            - SIP_DOMAIN=sipcenter.palco.com
+            - VOICEMAIL_USER=voicemail
+            - VOICEMAIL_PASSWORD=vmsecret
+            - DNS_IPv4=172.25.1.2
+            - LEGACY=yes
+            - TIMEOUT=60
+        restart: unless-stopped
+        deploy:
+            resources:
+                limits:
+                    cpus: '0.5'
+                    memory: 256M
+
+    phone1:
+        image: ghcr.io/alottabits/test-components/phone:v1.2.0
+        container_name: phone1
+        network_mode: none
+        depends_on:
+            - sip-dns
+        environment:
+            - DNS_IPv4=172.25.1.2
+            - LEGACY=yes
+        privileged: true
+        hostname: phone1
+        deploy:
+            resources:
+                limits:
+                    cpus: '0.5'
+                    memory: 256M
+
+    phone2:
+        image: ghcr.io/alottabits/test-components/phone:v1.2.0
+        container_name: phone2
+        network_mode: none
+        depends_on:
+            - sip-dns
+        environment:
+            - DNS_IPv4=172.25.1.2
+            - LEGACY=yes
+        privileged: true
+        hostname: phone2
+        deploy:
+            resources:
+                limits:
+                    cpus: '0.5'
+                    memory: 256M
+
+    phone3:
+        image: ghcr.io/alottabits/test-components/phone:v1.2.0
+        container_name: phone3
+        network_mode: none
+        depends_on:
+            - sip-dns
+        environment:
+            - DNS_IPv4=172.25.1.2
+            - LEGACY=yes
+        privileged: true
+        hostname: phone3
+        deploy:
+            resources:
+                limits:
+                    cpus: '0.5'
+                    memory: 256M
+
+    # ── Centralized Log Collector ──────────────────────────────────────────────
+    # Management network only. NOT in config_sip.json — no Raikou OVS interfaces.
+    # Tails Docker log files; unified output at ./logs/sip-testbed.log
+    # Stays on Docker default networking (needs Docker socket, no test traffic).
+    log-collector:
+        container_name: log-collector
+        image: fluent/fluent-bit:3.2
+        network_mode: none
+        volumes:
+            - /var/run/docker.sock:/var/run/docker.sock:ro
+            - /var/lib/docker/containers:/var/lib/docker/containers:ro
+            - ./components/log-collector/fluent-bit.conf:/fluent-bit/etc/fluent-bit.conf:ro
+            - ./components/log-collector/parsers.conf:/fluent-bit/etc/parsers.conf:ro
+            - ./components/log-collector/format.lua:/fluent-bit/etc/format.lua:ro
+            - ./logs:/logs
+            - fluent-bit-db:/fluent-bit/db
+        hostname: log-collector
+        restart: unless-stopped
+        deploy:
+            resources:
+                limits:
+                    cpus: '0.25'
+                    memory: 128M
+                reservations:
+                    cpus: '0.1'
+                    memory: 64M
+
+    # ── Raikou OVS Orchestrator ────────────────────────────────────────────────
+    raikou-net:
+        container_name: orchestrator
+        image: ghcr.io/ketantewari/raikou/orchestrator:v1
+        volumes:
+            - /lib/modules:/lib/modules
+            - /var/run/docker.sock:/var/run/docker.sock
+            - ./config_sip.json:/root/config.json
+        privileged: true
+        environment:
+            - USE_LINUX_BRIDGE=false
+        pid: host
+        network_mode: host
+        hostname: orchestrator
+        depends_on:
+            - sip-dns
+            - sipcenter
+            - voicemail
+            - phone1
+            - phone2
+            - phone3
+        deploy:
+            resources:
+                limits:
+                    cpus: '0.5'
+                    memory: 128M
+                reservations:
+                    cpus: '0.25'
+                    memory: 64M
+
+volumes:
+    fluent-bit-db:
+        driver: local

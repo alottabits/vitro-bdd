@@ -1,0 +1,21 @@
+{
+    "environment_def": {
+        "sipcenter": {
+            "sip": {
+                "domain": "sipcenter.boardfarm.com",
+                "transport": "udp",
+                "default_codec": "PCMU",
+                "expires_seconds": 60
+            },
+            "sla_defaults": {
+                "max_setup_time_ms": 2000,
+                "max_ringing_delay_ms": 1500,
+                "max_media_establish_ms": 3000,
+                "max_teardown_ms": 1000
+            }
+        },
+        "phone1": { "number": "1000" },
+        "phone2": { "number": "2000" },
+        "phone3": { "number": "3000" }
+    }
+}

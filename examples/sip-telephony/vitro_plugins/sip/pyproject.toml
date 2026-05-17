@@ -1,0 +1,19 @@
+[project]
+name = "palco-sip"
+version = "0.1.0"
+description = "Palco plugin for SIP telephony testing (Kamailio + pjsua)"
+requires-python = ">=3.11"
+dependencies = [
+    "palco",
+    "testprotocols",
+    "testoperations",
+    "palco-linux-bases",
+    "pexpect>=4.9",
+]
+
+[project.entry-points."palco"]
+sip = "sip_plugin"
+
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
