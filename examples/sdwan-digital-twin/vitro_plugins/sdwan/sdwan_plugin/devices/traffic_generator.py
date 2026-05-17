@@ -29,9 +29,9 @@ import time
 from argparse import Namespace
 from ipaddress import IPv4Address
 
-from palco import hookimpl
-from palco.devices.base_devices.palco_device import PalcoDevice
-from palco.libraries.palco_pexpect import PalcoPexpect
+from vitro import hookimpl
+from vitro.devices.base_devices.vitro_device import VitroDevice
+from vitro.libraries.vitro_pexpect import VitroPexpect
 from testprotocols.models.traffic import TrafficResult, TrafficSpec
 
 from . import _linux_iface as _iface
@@ -44,7 +44,7 @@ _SERVER_PORT_END = 5211
 _SERVER_PORTS = list(range(_SERVER_PORT_START, _SERVER_PORT_END))
 
 
-class IperfTrafficGenerator(PalcoDevice):
+class IperfTrafficGenerator(VitroDevice):
     """Traffic generator using iPerf3 on a remote Linux container.
 
     Standalone SSH container running iPerf3 for background load generation with DSCP
@@ -59,7 +59,7 @@ class IperfTrafficGenerator(PalcoDevice):
 
     def __init__(self, config: dict, cmdline_args: Namespace) -> None:
         super().__init__(config, cmdline_args)
-        self._console: PalcoPexpect | None = None
+        self._console: VitroPexpect | None = None
         self._simulated_ip = config.get("simulated_ip", "")
         self._active_flows: dict[str, dict] = {}
         self._flow_counter: int = 0
@@ -73,14 +73,14 @@ class IperfTrafficGenerator(PalcoDevice):
     # ------------------------------------------------------------------
 
     @hookimpl
-    def palco_device_boot(self, config, cmdline_args, device_manager) -> None:
+    def vitro_device_boot(self, config, cmdline_args, device_manager) -> None:
         """Connect and verify iperf3 is available."""
         self._console = open_console(self._config, self._cmdline_args, name=self.device_name)
         self.execute_command("iperf3 --version", timeout=10)
         logger.info("%s booted successfully", self.device_name)
 
     @hookimpl
-    def palco_device_configure(self, config, cmdline_args, device_manager) -> None:
+    def vitro_device_configure(self, config, cmdline_args, device_manager) -> None:
         """Start iPerf3 server pool on ports 5201-5210."""
         self._ensure_server_pool()
         logger.info(
@@ -113,10 +113,10 @@ class IperfTrafficGenerator(PalcoDevice):
             raise RuntimeError(msg)
         return self._console.execute_command(cmd, timeout=timeout)
 
-    def get_interactive_consoles(self) -> dict[str, PalcoPexpect]:
+    def get_interactive_consoles(self) -> dict[str, VitroPexpect]:
         return {"console": self._console} if self._console else {}
 
-    def _require_console(self) -> PalcoPexpect:
+    def _require_console(self) -> VitroPexpect:
         if self._console is None:
             msg = f"{self.device_name}: not connected"
             raise RuntimeError(msg)

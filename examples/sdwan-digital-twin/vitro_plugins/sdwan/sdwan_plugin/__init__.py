@@ -1,11 +1,11 @@
-"""Palco plugin for SD-WAN digital twin testing.
+"""Vitro plugin for SD-WAN digital twin testing.
 
-Registers SD-WAN device types with Palco's plugin system via hookimpl.
-Lifecycle hooks (palco_device_boot, palco_device_configure) are defined
+Registers SD-WAN device types with Vitro's plugin system via hookimpl.
+Lifecycle hooks (vitro_device_boot, vitro_device_configure) are defined
 on the device classes themselves, following the boardfarm convention.
 """
 
-from palco import hookimpl
+from vitro import hookimpl
 
 # Import plugin-local protocols module for its device_type() side-effect
 # registrations (currently: StreamingServerDevice for linux_streaming_server).
@@ -18,8 +18,8 @@ from sdwan_plugin.devices.traffic_generator import IperfTrafficGenerator
 
 
 @hookimpl
-def palco_add_devices():
-    """Register SD-WAN device types with Palco."""
+def vitro_add_devices():
+    """Register SD-WAN device types with Vitro."""
     return {
         "linux_sdwan_router": LinuxSdwanRouter,
         "linux_streaming_server": LinuxStreamingServer,

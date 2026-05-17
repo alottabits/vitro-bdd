@@ -1,6 +1,6 @@
 """Linux interface + DHCP helpers for SDWAN testbed drivers.
 
-Functions accept an already-connected PalcoPexpect console as their
+Functions accept an already-connected VitroPexpect console as their
 first positional argument. Drivers re-expose these as instance methods
 (thin pass-throughs) so their nested IpInterface template implementations
 keep working without changes.
@@ -15,26 +15,26 @@ from ipaddress import IPv4Address, IPv6Interface
 
 import pexpect
 
-from palco.libraries.palco_pexpect import PalcoPexpect
+from vitro.libraries.vitro_pexpect import VitroPexpect
 
 _MAC_RE = r"([0-9a-f]{2}(?::[0-9a-f]{2}){5})"
 
 
-def _ip_addrs(console: PalcoPexpect, interface: str, *, ipv6: bool) -> list[str]:
+def _ip_addrs(console: VitroPexpect, interface: str, *, ipv6: bool) -> list[str]:
     prefix = "inet6" if ipv6 else "inet"
     ip_regex = prefix + r"\s(?:addr:)?\s*([^\s/]+)"
     output = console.execute_command(f"ifconfig {interface}")
     return re.findall(ip_regex, output)
 
 
-def iface_ipv4(console: PalcoPexpect, interface: str) -> str:
+def iface_ipv4(console: VitroPexpect, interface: str) -> str:
     """First IPv4 address on `interface`, or "" if none."""
     ips = _ip_addrs(console, interface, ipv6=False)
     return ips[0] if ips else ""
 
 
 def iface_ipv6(
-    console: PalcoPexpect, interface: str, address_type: str = "global"
+    console: VitroPexpect, interface: str, address_type: str = "global"
 ) -> str:
     """First IPv6 address of the requested scope, or "" if none.
 
@@ -53,12 +53,12 @@ def iface_ipv6(
     )
 
 
-def iface_link_local_ipv6(console: PalcoPexpect, interface: str) -> str:
+def iface_link_local_ipv6(console: VitroPexpect, interface: str) -> str:
     """IPv6 link-local address of `interface`."""
     return iface_ipv6(console, interface, address_type="link-local")
 
 
-def iface_mac(console: PalcoPexpect, interface: str) -> str:
+def iface_mac(console: VitroPexpect, interface: str) -> str:
     """MAC address of `interface`."""
     console.sendline(f"cat /sys/class/net/{interface}/address | \\")
     console.sendline("awk '{print \"bft_macaddr : \"$1}'")
@@ -72,7 +72,7 @@ def iface_mac(console: PalcoPexpect, interface: str) -> str:
     return mac
 
 
-def iface_mask(console: PalcoPexpect, interface: str) -> str:
+def iface_mask(console: VitroPexpect, interface: str) -> str:
     """Subnet mask of `interface` (legacy netmask form)."""
     match = re.search(
         r"(?:net)?[Mm]ask\s+(\S+)",
@@ -85,7 +85,7 @@ def iface_mask(console: PalcoPexpect, interface: str) -> str:
 
 
 def is_link_up(
-    console: PalcoPexpect,
+    console: VitroPexpect,
     interface: str,
     pattern: str = "BROADCAST,MULTICAST,UP",
 ) -> bool:
@@ -93,19 +93,19 @@ def is_link_up(
     return pattern in console.execute_command(f"ip link show {interface}")
 
 
-def set_link_state(console: PalcoPexpect, interface: str, state: str) -> None:
+def set_link_state(console: VitroPexpect, interface: str, state: str) -> None:
     """Set link state to "up" or "down" via `ip link set`."""
     console.sudo_sendline(f"ip link set {interface} {state}")
     console.expect(console._shell_prompt)
 
 
-def release_dhcp(console: PalcoPexpect, interface: str) -> None:
+def release_dhcp(console: VitroPexpect, interface: str) -> None:
     """Release the IPv4 lease on `interface` via `dhclient -r`."""
     console.sudo_sendline(f"dhclient -r {interface}")
     console.expect(console._shell_prompt)
 
 
-def renew_dhcp(console: PalcoPexpect, interface: str) -> None:
+def renew_dhcp(console: VitroPexpect, interface: str) -> None:
     """Renew the IPv4 lease on `interface` via `dhclient -v`."""
     console.sudo_sendline(f"dhclient -v {interface}")
     if console.expect([pexpect.TIMEOUT, *console._shell_prompt], timeout=30) == 0:
@@ -114,7 +114,7 @@ def renew_dhcp(console: PalcoPexpect, interface: str) -> None:
 
 
 def release_ipv6(
-    console: PalcoPexpect, interface: str, stateless: bool = False
+    console: VitroPexpect, interface: str, stateless: bool = False
 ) -> None:
     """Release the IPv6 lease on `interface` via `dhclient -r`."""
     mode = "-S" if stateless else "-6"
@@ -123,7 +123,7 @@ def release_ipv6(
 
 
 def renew_ipv6(
-    console: PalcoPexpect, interface: str, stateless: bool = False
+    console: VitroPexpect, interface: str, stateless: bool = False
 ) -> None:
     """Renew the IPv6 lease on `interface` via `dhclient -v`."""
     mode = "-S" if stateless else "-6"
@@ -134,7 +134,7 @@ def renew_ipv6(
 
 
 def set_static_ip(
-    console: PalcoPexpect,
+    console: VitroPexpect,
     interface: str,
     ip_address: IPv4Address,
     netmask: IPv4Address,
@@ -143,7 +143,7 @@ def set_static_ip(
     console.execute_command(f"ifconfig {interface} {ip_address} netmask {netmask} up")
 
 
-def remove_static_ip(console: PalcoPexpect, interface: str) -> None:
+def remove_static_ip(console: VitroPexpect, interface: str) -> None:
     """Flush all addresses from `interface`. Raises if a v4 address remains."""
     console.execute_command(f"ip addr flush dev {interface}")
     ip = iface_ipv4(console, interface)
@@ -153,7 +153,7 @@ def remove_static_ip(console: PalcoPexpect, interface: str) -> None:
 
 
 def start_tcpdump(
-    console: PalcoPexpect,
+    console: VitroPexpect,
     interface: str,
     port: str | None,
     output_file: str = "pkt_capture.pcap",
@@ -184,7 +184,7 @@ def start_tcpdump(
     return pid_match[2]
 
 
-def stop_tcpdump(console: PalcoPexpect, process_id: str) -> None:
+def stop_tcpdump(console: VitroPexpect, process_id: str) -> None:
     """Stop a tcpdump previously started by `start_tcpdump`."""
     output = console.execute_command(f"kill {process_id}")
     if "packets captured" not in output:
@@ -196,7 +196,7 @@ def stop_tcpdump(console: PalcoPexpect, process_id: str) -> None:
 
 
 def tshark_read_pcap(
-    console: PalcoPexpect,
+    console: VitroPexpect,
     fname: str,
     additional_args: str | None = None,
     timeout: int = 30,

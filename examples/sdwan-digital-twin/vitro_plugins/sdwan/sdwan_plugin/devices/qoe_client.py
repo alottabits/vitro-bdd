@@ -21,9 +21,9 @@ from ipaddress import IPv4Address
 from typing import Any
 from urllib.parse import urlparse, urlunparse
 
-from palco import hookimpl
-from palco.devices.base_devices.palco_device import PalcoDevice
-from palco.libraries.palco_pexpect import PalcoPexpect
+from vitro import hookimpl
+from vitro.devices.base_devices.vitro_device import VitroDevice
+from vitro.libraries.vitro_pexpect import VitroPexpect
 
 from . import _linux_iface as _iface
 from ._connect import close_console, open_console
@@ -634,7 +634,7 @@ _HTTP_TIMING_SCRIPT = textwrap.dedent("""
 """).strip()
 
 
-class PlaywrightQoeClient(PalcoDevice):
+class PlaywrightQoeClient(VitroDevice):
     """QoE measurement client using Playwright on a remote Linux container.
 
     Config expects:
@@ -645,7 +645,7 @@ class PlaywrightQoeClient(PalcoDevice):
 
     def __init__(self, config: dict, cmdline_args: Namespace) -> None:
         super().__init__(config, cmdline_args)
-        self._console: PalcoPexpect | None = None
+        self._console: VitroPexpect | None = None
         self._simulated_ip = config.get("simulated_ip", "")
         self.qoe_browser = self._QoeBrowserImpl(self)
         # QoeClientDevice archetype additionally requires ip_interface
@@ -667,14 +667,14 @@ class PlaywrightQoeClient(PalcoDevice):
     # ------------------------------------------------------------------
 
     @hookimpl
-    def palco_device_boot(self, config, cmdline_args, device_manager) -> None:
+    def vitro_device_boot(self, config, cmdline_args, device_manager) -> None:
         """Connect and verify Playwright/Chromium is available."""
         self._console = open_console(self._config, self._cmdline_args, name=self.device_name)
         self.execute_command("which chromium || which chromium-browser", timeout=10)
         logger.info("%s booted successfully", self.device_name)
 
     @hookimpl
-    def palco_device_configure(self, config, cmdline_args, device_manager) -> None:
+    def vitro_device_configure(self, config, cmdline_args, device_manager) -> None:
         """Ensure CA cert is trusted and browser context is ready."""
         # Update CA certificates if testbed CA is present
         self.execute_command("update-ca-certificates 2>/dev/null || true", timeout=15)
@@ -695,10 +695,10 @@ class PlaywrightQoeClient(PalcoDevice):
             raise RuntimeError(msg)
         return self._console.execute_command(cmd, timeout=timeout)
 
-    def get_interactive_consoles(self) -> dict[str, PalcoPexpect]:
+    def get_interactive_consoles(self) -> dict[str, VitroPexpect]:
         return {"console": self._console} if self._console else {}
 
-    def _require_console(self) -> PalcoPexpect:
+    def _require_console(self) -> VitroPexpect:
         if self._console is None:
             msg = f"{self.device_name}: not connected"
             raise RuntimeError(msg)

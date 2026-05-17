@@ -1,6 +1,6 @@
 """Connectivity glue for SDWAN testbed device drivers.
 
-Wraps palco's connection_factory in a small helper so each SDWAN driver
+Wraps vitro's connection_factory in a small helper so each SDWAN driver
 does not repeat config-to-kwargs munging in its boot hook. Private to
 this testbed by intent (the leading underscore is a no-export marker).
 """
@@ -10,8 +10,8 @@ from __future__ import annotations
 from argparse import Namespace
 from typing import Any
 
-from palco.libraries.connection_factory import connection_factory
-from palco.libraries.palco_pexpect import PalcoPexpect
+from vitro.libraries.connection_factory import connection_factory
+from vitro.libraries.vitro_pexpect import VitroPexpect
 
 _DEFAULT_SHELL_PROMPT = r"[\w\-]+@[\w\-]+:[\w\-/~]+[#$]\s*"
 
@@ -27,12 +27,12 @@ def _normalize_prompt(value: object) -> list[str]:
 
 def open_console(
     config: dict, cmdline_args: Namespace, *, name: str
-) -> PalcoPexpect:
+) -> VitroPexpect:
     """Open and authenticate a console for an SDWAN-testbed device.
 
     Supports the connection types the SDWAN testbed uses: authenticated_ssh
     (the default) and local_cmd (e.g., docker exec). Returns a logged-in
-    PalcoPexpect ready for execute_command.
+    VitroPexpect ready for execute_command.
     """
     conn_type = config.get("connection_type", "authenticated_ssh")
     kwargs: dict[str, Any] = {
@@ -63,7 +63,7 @@ def open_console(
     return console
 
 
-def close_console(console: PalcoPexpect | None) -> None:
+def close_console(console: VitroPexpect | None) -> None:
     """Close an open console; no-op if already None."""
     if console is not None:
         console.close()

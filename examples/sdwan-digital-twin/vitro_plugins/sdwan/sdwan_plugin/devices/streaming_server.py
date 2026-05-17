@@ -8,7 +8,7 @@ idempotent FFmpeg + ``mc cp`` seeding script at
 
 Reference:
 - /home/rjvisser/projects/req-tst/boardfarm-bdd-components/components/streaming-server/resources/scripts/ensure_streaming_content.sh
-- /home/rjvisser/projects/req-tst/palco-bdd/docs/superpowers/specs/2026-04-19-streaming-server-template-and-driver.md
+- /home/rjvisser/projects/req-tst/vitro-bdd/docs/superpowers/specs/2026-04-19-streaming-server-template-and-driver.md
 """
 
 from __future__ import annotations
@@ -18,9 +18,9 @@ import time
 from argparse import Namespace
 
 import pexpect
-from palco import hookimpl
-from palco.devices.base_devices.palco_device import PalcoDevice
-from palco.libraries.palco_pexpect import PalcoPexpect
+from vitro import hookimpl
+from vitro.devices.base_devices.vitro_device import VitroDevice
+from vitro.libraries.vitro_pexpect import VitroPexpect
 
 from ._connect import close_console, open_console
 
@@ -37,7 +37,7 @@ _RETRY_ATTEMPTS = 3
 _RETRY_BACKOFF_S = 5
 
 
-class LinuxStreamingServer(PalcoDevice):
+class LinuxStreamingServer(VitroDevice):
     """Streaming-origin device backed by an nginx container fronting MinIO.
 
     Config keys (in addition to the standard LinuxDevice SSH keys):
@@ -50,7 +50,7 @@ class LinuxStreamingServer(PalcoDevice):
     def __init__(self, config: dict, cmdline_args: Namespace) -> None:
         super().__init__(config, cmdline_args)
         self._video_id: str = config.get("video_id", "default")
-        self._console: PalcoPexpect | None = None
+        self._console: VitroPexpect | None = None
         self.streaming_server = self._StreamingServerImpl(self)
 
     # ------------------------------------------------------------------
@@ -58,7 +58,7 @@ class LinuxStreamingServer(PalcoDevice):
     # ------------------------------------------------------------------
 
     @hookimpl
-    def palco_device_boot(self, config, cmdline_args, device_manager) -> None:
+    def vitro_device_boot(self, config, cmdline_args, device_manager) -> None:
         """Connect and verify the in-image seeding script is present."""
         self._console = open_console(self._config, self._cmdline_args, name=self.device_name)
         check = self.execute_command(
@@ -74,7 +74,7 @@ class LinuxStreamingServer(PalcoDevice):
         logger.info("%s booted successfully", self.device_name)
 
     @hookimpl
-    def palco_device_configure(self, config, cmdline_args, device_manager) -> None:
+    def vitro_device_configure(self, config, cmdline_args, device_manager) -> None:
         """Ensure the configured video_id is seeded in MinIO."""
         self.streaming_server.ensure_content_available(self._video_id)
         logger.info("%s configured (video_id=%r)", self.device_name, self._video_id)
@@ -86,7 +86,7 @@ class LinuxStreamingServer(PalcoDevice):
             raise RuntimeError(msg)
         return self._console.execute_command(cmd, timeout=timeout)
 
-    def get_interactive_consoles(self) -> dict[str, PalcoPexpect]:
+    def get_interactive_consoles(self) -> dict[str, VitroPexpect]:
         """Expose the device console for interactive debug sessions."""
         return {"console": self._console} if self._console else {}
 

@@ -17,9 +17,9 @@ from argparse import Namespace
 from ipaddress import IPv4Address
 from time import sleep
 
-from palco import hookimpl
-from palco.devices.base_devices.palco_device import PalcoDevice
-from palco.libraries.palco_pexpect import PalcoPexpect
+from vitro import hookimpl
+from vitro.devices.base_devices.vitro_device import VitroDevice
+from vitro.libraries.vitro_pexpect import VitroPexpect
 
 from . import _linux_iface as _iface
 from ._connect import close_console, open_console
@@ -46,7 +46,7 @@ _FRR_ROUTE_VERIFY_DELAY_S = 2
 _FRR_POLL_INTERVAL_S = 2
 
 
-class LinuxSdwanRouter(PalcoDevice):
+class LinuxSdwanRouter(VitroDevice):
     """Linux router with FRR + StrongSwan acting as SD-WAN DUT.
 
     Config expects:
@@ -62,7 +62,7 @@ class LinuxSdwanRouter(PalcoDevice):
 
     def __init__(self, config: dict, cmdline_args: Namespace) -> None:
         super().__init__(config, cmdline_args)
-        self._console: PalcoPexpect | None = None
+        self._console: VitroPexpect | None = None
         self._wan_interfaces: dict[str, str] = config.get("wan_interfaces", {})
         self._wan_gateways: dict[str, str] = config.get("wan_gateways", {})
         self._wan_metrics: dict[str, int] = config.get("wan_metrics", {})
@@ -690,11 +690,11 @@ class LinuxSdwanRouter(PalcoDevice):
         logger.info("FRR ready on %s, default routes installed", self.device_name)
 
     # ------------------------------------------------------------------
-    # Palco lifecycle hooks
+    # Vitro lifecycle hooks
     # ------------------------------------------------------------------
 
     @hookimpl
-    def palco_device_boot(self, config, cmdline_args, device_manager) -> None:
+    def vitro_device_boot(self, config, cmdline_args, device_manager) -> None:
         """Boot the SD-WAN router: power cycle, wait for readiness, install routes, start SLA.
 
         Follows the boardfarm3 boot sequence:
@@ -723,7 +723,7 @@ class LinuxSdwanRouter(PalcoDevice):
         logger.info("%s booted successfully", self.device_name)
 
     @hookimpl
-    def palco_device_configure(self, config, cmdline_args, device_manager) -> None:
+    def vitro_device_configure(self, config, cmdline_args, device_manager) -> None:
         """Verify WAN interfaces are up and routing table is populated."""
         for label, iface in self._wan_interfaces.items():
             if not self.is_link_up(iface):
@@ -750,10 +750,10 @@ class LinuxSdwanRouter(PalcoDevice):
             raise RuntimeError(msg)
         return self._console.execute_command(cmd, timeout=timeout)
 
-    def get_interactive_consoles(self) -> dict[str, PalcoPexpect]:
+    def get_interactive_consoles(self) -> dict[str, VitroPexpect]:
         return {"console": self._console} if self._console else {}
 
-    def _require_console(self) -> PalcoPexpect:
+    def _require_console(self) -> VitroPexpect:
         if self._console is None:
             msg = f"{self.device_name}: not connected"
             raise RuntimeError(msg)
