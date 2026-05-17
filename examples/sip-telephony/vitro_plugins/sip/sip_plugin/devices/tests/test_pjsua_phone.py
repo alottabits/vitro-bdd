@@ -37,7 +37,7 @@ def _make_mock_console():
 
 def _make_phone(device_config, cmdline_args):
     """Construct a PjsuaPhone with a mocked console and its _connect patched."""
-    with patch.object(PjsuaPhone, "_connect"):
+    with patch("sip_plugin.devices.pjsua_phone.open_console"):
         phone = PjsuaPhone(device_config, cmdline_args)
     con = _make_mock_console()
     phone._console = con
@@ -45,7 +45,7 @@ def _make_phone(device_config, cmdline_args):
 
 
 def test_device_type_registration(device_config, cmdline_args):
-    with patch.object(PjsuaPhone, "_connect"):
+    with patch("sip_plugin.devices.pjsua_phone.open_console"):
         phone = PjsuaPhone(device_config, cmdline_args)
     assert phone.device_type == "linux_sip_phone"
     assert phone.number == "1000"
@@ -143,7 +143,7 @@ def test_wait_for_state_polls_until_condition(device_config, cmdline_args):
 
 
 def test_press_buttons_delegates_to_dial(device_config, cmdline_args):
-    with patch.object(PjsuaPhone, "_connect"):
+    with patch("sip_plugin.devices.pjsua_phone.open_console"):
         phone = PjsuaPhone(device_config, cmdline_args)
     phone.sip_phone.dial = MagicMock()
     phone.sip_phone.press_buttons("1234")

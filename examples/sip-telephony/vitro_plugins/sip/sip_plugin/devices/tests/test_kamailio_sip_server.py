@@ -25,7 +25,7 @@ def cmdline_args():
 
 @pytest.fixture
 def srv(device_config, cmdline_args):
-    with patch.object(KamailioSipServer, "_connect"):
+    with patch("sip_plugin.devices.kamailio_sip_server.open_console"):
         return KamailioSipServer(device_config, cmdline_args)
 
 
@@ -78,7 +78,7 @@ def test_restart_uses_service_wrapper(srv):
 # ----------------------------------------------------------------------
 
 
-def test_palco_device_boot_succeeds_when_uptime_reached(
+def test_vitro_device_boot_succeeds_when_uptime_reached(
     srv, device_config, cmdline_args
 ):
     """Boot returns successfully once kamcmd core.uptime responds."""
@@ -99,7 +99,7 @@ def test_palco_device_boot_succeeds_when_uptime_reached(
     assert not any("/usr/sbin/kamailio" in c for c in calls)
 
 
-def test_palco_device_boot_timeout_raises(srv, device_config, cmdline_args):
+def test_vitro_device_boot_timeout_raises(srv, device_config, cmdline_args):
     """Boot raises RuntimeError if kamcmd never responds within 60s."""
     srv.execute_command = MagicMock(return_value="ERROR: can't connect\n")
     srv._connect = MagicMock()
