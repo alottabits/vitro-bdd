@@ -1,8 +1,8 @@
 """Step definitions for SD-WAN WAN failover scenarios.
 
 Ported from boardfarm-bdd/tests/step_defs/sdwan_steps.py.
-Device interaction uses palco-commons templates (via namespaced composition)
-and palco-operations for multi-step business logic.
+Device interaction uses vitro-commons templates (via namespaced composition)
+and vitro-operations for multi-step business logic.
 
 Changes from previous sdwan_plugin.operations version:
   - Imports models from testprotocols.models
@@ -20,8 +20,8 @@ import time
 from collections.abc import Generator
 from typing import Any
 
-from palco.libraries.device_manager import DeviceManager
-from palco.libraries.palco_config import PalcoConfig
+from vitro.libraries.device_manager import DeviceManager
+from vitro.libraries.vitro_config import VitroConfig
 from pytest_bdd import given, parsers, then, when
 
 from testprotocols.models.impairment import ImpairmentProfile
@@ -119,9 +119,9 @@ def _get_tc_for_wan(bf_context: Any, wan_link: str) -> Any:
     return tc
 
 
-def _apply_preset(netem: Any, preset_name: str, palco_config: PalcoConfig) -> None:
+def _apply_preset(netem: Any, preset_name: str, vitro_config: VitroConfig) -> None:
     """Read preset from environment config and apply via netem template."""
-    env_config = palco_config.env_config if hasattr(palco_config, "env_config") else {}
+    env_config = vitro_config.env_config if hasattr(vitro_config, "env_config") else {}
     presets = env_config.get("environment_def", {}).get("impairment_presets", {})
     if preset_name not in presets:
         raise ValueError(f"Unknown preset {preset_name!r}. Available: {list(presets)}")
@@ -253,7 +253,7 @@ def sdwan_appliance_operational(bf_context: Any, device_manager: DeviceManager) 
     parsers.parse('the network conditions are set to "{preset_name}" on all WAN links')
 )
 def network_conditions_set_to_preset(
-    bf_context: Any, preset_name: str, palco_config: PalcoConfig
+    bf_context: Any, preset_name: str, vitro_config: VitroConfig
 ) -> Generator[None, None, None]:
     """Apply a named impairment preset to both WAN traffic controllers.
 
@@ -263,8 +263,8 @@ def network_conditions_set_to_preset(
     partial impairment left on the first WAN.
     """
     try:
-        _apply_preset(bf_context.wan1_tc.netem, preset_name, palco_config)
-        _apply_preset(bf_context.wan2_tc.netem, preset_name, palco_config)
+        _apply_preset(bf_context.wan1_tc.netem, preset_name, vitro_config)
+        _apply_preset(bf_context.wan2_tc.netem, preset_name, vitro_config)
         print(f'✓ Network conditions set to "{preset_name}" on all WAN links')
 
         yield
@@ -362,7 +362,7 @@ def appliance_configured_single_wan(
     )
 )
 def network_conditions_set_on_active_wan(
-    bf_context: Any, preset_name: str, palco_config: PalcoConfig
+    bf_context: Any, preset_name: str, vitro_config: VitroConfig
 ) -> Generator[None, None, None]:
     """Apply a named impairment preset to only the active WAN link's TC.
 
@@ -373,7 +373,7 @@ def network_conditions_set_on_active_wan(
     active_wan = bf_context.active_wan
     tc = _get_tc_for_wan(bf_context, active_wan)
     try:
-        _apply_preset(tc.netem, preset_name, palco_config)
+        _apply_preset(tc.netem, preset_name, vitro_config)
         print(f'✓ Network conditions set to "{preset_name}" on {active_wan}')
 
         yield
@@ -702,11 +702,11 @@ def wan_link_degraded(
     bf_context: Any,
     wan_link: str,
     preset_name: str,
-    palco_config: PalcoConfig,
+    vitro_config: VitroConfig,
 ) -> Generator[None, None, None]:
     """Apply a degradation preset to the specified WAN link."""
     tc = _get_tc_for_wan(bf_context, wan_link)
-    _apply_preset(tc.netem, preset_name, palco_config)
+    _apply_preset(tc.netem, preset_name, vitro_config)
     bf_context.failure_start_time = time.monotonic()
     bf_context.impaired_wan = wan_link
     print(f'→ Applied "{preset_name}" impairment preset to {wan_link}')

@@ -116,10 +116,10 @@ class TestApplyPreset:
     """Unit tests for ``_apply_preset``."""
 
     def test_known_preset_calls_set_impairment_profile(
-        self, palco_config: SimpleNamespace
+        self, vitro_config: SimpleNamespace
     ) -> None:
         netem = MagicMock()
-        _apply_preset(netem, "4g_mobile", palco_config)
+        _apply_preset(netem, "4g_mobile", vitro_config)
         netem.set_impairment_profile.assert_called_once()
         profile = netem.set_impairment_profile.call_args.args[0]
         assert profile.latency_ms == 80
@@ -127,10 +127,10 @@ class TestApplyPreset:
         assert profile.loss_percent == 1
         assert profile.bandwidth_limit_mbps == 20
 
-    def test_unknown_preset_raises(self, palco_config: SimpleNamespace) -> None:
+    def test_unknown_preset_raises(self, vitro_config: SimpleNamespace) -> None:
         netem = MagicMock()
         with pytest.raises(ValueError, match="Unknown preset"):
-            _apply_preset(netem, "nonexistent", palco_config)
+            _apply_preset(netem, "nonexistent", vitro_config)
         netem.set_impairment_profile.assert_not_called()
 
 
@@ -314,13 +314,13 @@ class TestNetworkConditionsSetToPreset:
     def test_pass_applies_to_both_wans(
         self,
         context_with_devices: SimpleNamespace,
-        palco_config: SimpleNamespace,
+        vitro_config: SimpleNamespace,
     ) -> None:
         gen = _run_step(
             network_conditions_set_to_preset,
             context_with_devices,
             "pristine",
-            palco_config,
+            vitro_config,
         )
         context_with_devices.wan1_tc.netem.set_impairment_profile.assert_called_once()
         context_with_devices.wan2_tc.netem.set_impairment_profile.assert_called_once()
@@ -329,14 +329,14 @@ class TestNetworkConditionsSetToPreset:
     def test_unknown_preset_raises_and_clears_partial(
         self,
         context_with_devices: SimpleNamespace,
-        palco_config: SimpleNamespace,
+        vitro_config: SimpleNamespace,
     ) -> None:
         with pytest.raises(ValueError, match="Unknown preset"):
             _run_step(
                 network_conditions_set_to_preset,
                 context_with_devices,
                 "bogus",
-                palco_config,
+                vitro_config,
             )
         # Partial-rollback clears whatever was applied (nothing here, but still safe).
         context_with_devices.wan1_tc.netem.clear.assert_called()
@@ -345,13 +345,13 @@ class TestNetworkConditionsSetToPreset:
     def test_teardown_clears_both(
         self,
         context_with_devices: SimpleNamespace,
-        palco_config: SimpleNamespace,
+        vitro_config: SimpleNamespace,
     ) -> None:
         gen = _run_step(
             network_conditions_set_to_preset,
             context_with_devices,
             "pristine",
-            palco_config,
+            vitro_config,
         )
         _drive_teardown(gen)
         context_with_devices.wan1_tc.netem.clear.assert_called_once()
@@ -360,7 +360,7 @@ class TestNetworkConditionsSetToPreset:
     def test_teardown_swallows_errors(
         self,
         context_with_devices: SimpleNamespace,
-        palco_config: SimpleNamespace,
+        vitro_config: SimpleNamespace,
     ) -> None:
         context_with_devices.wan1_tc.netem.clear.side_effect = RuntimeError(
             "device gone"
@@ -369,7 +369,7 @@ class TestNetworkConditionsSetToPreset:
             network_conditions_set_to_preset,
             context_with_devices,
             "pristine",
-            palco_config,
+            vitro_config,
         )
         _drive_teardown(gen)  # must not raise
         context_with_devices.wan2_tc.netem.clear.assert_called_once()
@@ -435,14 +435,14 @@ class TestNetworkConditionsSetOnActiveWan:
     def test_pass_applies_to_active_wan(
         self,
         context_with_devices: SimpleNamespace,
-        palco_config: SimpleNamespace,
+        vitro_config: SimpleNamespace,
     ) -> None:
         context_with_devices.active_wan = "wan1"
         gen = _run_step(
             network_conditions_set_on_active_wan,
             context_with_devices,
             "satellite",
-            palco_config,
+            vitro_config,
         )
         context_with_devices.wan1_tc.netem.set_impairment_profile.assert_called_once()
         context_with_devices.wan2_tc.netem.set_impairment_profile.assert_not_called()
@@ -452,7 +452,7 @@ class TestNetworkConditionsSetOnActiveWan:
     def test_unknown_preset_raises_and_clears(
         self,
         context_with_devices: SimpleNamespace,
-        palco_config: SimpleNamespace,
+        vitro_config: SimpleNamespace,
     ) -> None:
         context_with_devices.active_wan = "wan1"
         with pytest.raises(ValueError, match="Unknown preset"):
@@ -460,14 +460,14 @@ class TestNetworkConditionsSetOnActiveWan:
                 network_conditions_set_on_active_wan,
                 context_with_devices,
                 "bogus",
-                palco_config,
+                vitro_config,
             )
         context_with_devices.wan1_tc.netem.clear.assert_called()
 
     def test_teardown_swallows_errors(
         self,
         context_with_devices: SimpleNamespace,
-        palco_config: SimpleNamespace,
+        vitro_config: SimpleNamespace,
     ) -> None:
         context_with_devices.active_wan = "wan1"
         context_with_devices.wan1_tc.netem.clear.side_effect = RuntimeError("boom")
@@ -475,7 +475,7 @@ class TestNetworkConditionsSetOnActiveWan:
             network_conditions_set_on_active_wan,
             context_with_devices,
             "pristine",
-            palco_config,
+            vitro_config,
         )
         _drive_teardown(gen)  # must not raise
 
@@ -887,14 +887,14 @@ class TestWanLinkDegraded:
     def test_pass_applies_preset_and_clears(
         self,
         context_with_devices: SimpleNamespace,
-        palco_config: SimpleNamespace,
+        vitro_config: SimpleNamespace,
     ) -> None:
         gen = _run_step(
             wan_link_degraded,
             context_with_devices,
             "wan2",
             "satellite",
-            palco_config,
+            vitro_config,
         )
         context_with_devices.wan2_tc.netem.set_impairment_profile.assert_called_once()
         assert context_with_devices.impaired_wan == "wan2"
@@ -904,7 +904,7 @@ class TestWanLinkDegraded:
     def test_unknown_wan_raises(
         self,
         context_with_devices: SimpleNamespace,
-        palco_config: SimpleNamespace,
+        vitro_config: SimpleNamespace,
     ) -> None:
         with pytest.raises(ValueError, match="No TrafficController"):
             _run_step(
@@ -912,13 +912,13 @@ class TestWanLinkDegraded:
                 context_with_devices,
                 "wan99",
                 "satellite",
-                palco_config,
+                vitro_config,
             )
 
     def test_unknown_preset_raises(
         self,
         context_with_devices: SimpleNamespace,
-        palco_config: SimpleNamespace,
+        vitro_config: SimpleNamespace,
     ) -> None:
         with pytest.raises(ValueError, match="Unknown preset"):
             _run_step(
@@ -926,13 +926,13 @@ class TestWanLinkDegraded:
                 context_with_devices,
                 "wan1",
                 "bogus",
-                palco_config,
+                vitro_config,
             )
 
     def test_teardown_swallows_errors(
         self,
         context_with_devices: SimpleNamespace,
-        palco_config: SimpleNamespace,
+        vitro_config: SimpleNamespace,
     ) -> None:
         context_with_devices.wan1_tc.netem.clear.side_effect = RuntimeError("boom")
         gen = _run_step(
@@ -940,7 +940,7 @@ class TestWanLinkDegraded:
             context_with_devices,
             "wan1",
             "pristine",
-            palco_config,
+            vitro_config,
         )
         _drive_teardown(gen)
 

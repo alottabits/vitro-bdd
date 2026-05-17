@@ -33,7 +33,7 @@ def bf_context() -> SimpleNamespace:
 
 @pytest.fixture
 def device_manager() -> MagicMock:
-    """Mock palco ``device_manager`` with no devices preconfigured.
+    """Mock vitro ``device_manager`` with no devices preconfigured.
 
     Tests configure ``get_device_by_type`` / ``get_devices_by_type`` per case.
     """
@@ -41,8 +41,8 @@ def device_manager() -> MagicMock:
 
 
 @pytest.fixture
-def palco_config() -> SimpleNamespace:
-    """Minimal palco config exposing the impairment presets used by step defs."""
+def vitro_config() -> SimpleNamespace:
+    """Minimal vitro config exposing the impairment presets used by step defs."""
     return SimpleNamespace(
         env_config={
             "environment_def": {
