@@ -336,7 +336,7 @@ Inventory holds device identity and connection details. The DUT uses `local_cmd`
 
 ### 6.2 Environment (`vitro_config/environment.json`)
 
-The environment config defines per-device defaults and named impairment presets (used by step defs via `palco_operations.netem_controller.apply_preset`). Excerpt:
+The environment config defines per-device defaults and named impairment presets (used by step defs via `testoperations.netem_controller.apply_preset`). Excerpt:
 
 ```json
 {
