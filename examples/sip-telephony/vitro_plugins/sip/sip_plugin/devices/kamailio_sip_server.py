@@ -59,6 +59,11 @@ class KamailioSipServer(VitroDevice):
         self._console: VitroPexpect | None = None
         self._ipv4 = config.get("ipv4_addr")
         self._ipv6 = config.get("ipv6_addr")
+        # SipServerDevice.aor_domain — the host part callers should embed in
+        # AORs targeting this server. Defaults to the bare hostname served by
+        # this testbed's sip-dns (``sipcenter``); override per-deployment via
+        # the inventory ``aor_domain`` config key.
+        self.aor_domain: str = config.get("aor_domain", "sipcenter")
         self.sip_server = self._SipServerImpl(self)
         # SipServerDevice archetype additionally requires pcap and
         # file_transfer capability namespaces. Wrapped here over the
@@ -413,17 +418,16 @@ class KamailioSipServer(VitroDevice):
                 f"-d '{payload_json}' >/dev/null"
             )
 
-        def set_mwi_status(self, user: str, waiting: bool) -> None:
+        def set_mwi_status(self, aor: str, waiting: bool) -> None:
             """Publish a ``message-summary`` event via Kamailio JSONRPC.
 
-            Presentity host pinned to the IP (not the FQDN) so the
-            (presentity_uri, event) key matches what pjsua subscribers
-            SUBSCRIBE against — subscribers register with --registrar
-            pointing at the proxy IP, so their watcher row carries the
-            IP as presentity_uri. An FQDN-keyed presentity never matches
-            the IP-keyed watcher and NOTIFY dispatch silently skips.
+            ``aor`` is the full target SIP URI (``sip:user@host``). Callers
+            pass the phone's own AOR — typically ``phone.aors[0]`` — so the
+            presentity_uri matches what pjsua's MWI SUBSCRIBE recorded in
+            kamailio's ``active_watchers`` row. An AOR that doesn't match
+            the watcher row's presentity_uri silently fails to dispatch
+            the NOTIFY.
             """
-            ipv4 = self._device._ipv4 or "172.25.1.5"
             # Use real CR+LF bytes — json.dumps will encode them as the JSON
             # escape sequences \r\n, which kamailio's JSON parser decodes
             # back to CRLF bytes before handing the body to presence_mwi.
@@ -434,18 +438,21 @@ class KamailioSipServer(VitroDevice):
                 f"Messages-Waiting: {'yes' if waiting else 'no'}\r\n"
                 f"Voice-Message: {1 if waiting else 0}/0 (0/0)\r\n"
             )
+            # The "sender" URI (params[6]) is the AOR's domain, addressed as
+            # a bare sip:host. Derive it by snipping the user-part off ``aor``.
+            sender_uri = f"sip:{aor.split('@', 1)[-1]}"
             self._post_jsonrpc(
                 {
                     "jsonrpc": "2.0",
                     "method": "pua.publish",
                     "params": [
-                        f"sip:{user}@{ipv4}",
+                        aor,
                         "3600",
                         "message-summary",
                         "application/simple-message-summary",
                         ".",
                         ".",
-                        f"sip:{ipv4}",
+                        sender_uri,
                         ".",
                         body,
                     ],
@@ -489,13 +496,14 @@ class KamailioSipServer(VitroDevice):
             method signature differs in a given Kamailio release, this
             will raise via ``raise_for_status``; fix the param list then.
             """
+            domain = self._device.aor_domain
             self._post_jsonrpc(
                 {
                     "jsonrpc": "2.0",
                     "method": "pua.subscribe",
                     "params": [
-                        f"sip:{watcher}@sipcenter.vitro.com",
-                        f"sip:{watched}@sipcenter.vitro.com",
+                        f"sip:{watcher}@{domain}",
+                        f"sip:{watched}@{domain}",
                         "presence",
                         "3600",
                     ],
@@ -509,12 +517,12 @@ class KamailioSipServer(VitroDevice):
             Maps vitro's presence string to a PIDF ``<basic>`` value:
             "online"/"available" → "open", everything else → "closed".
             """
-            ipv4 = self._device._ipv4 or "172.25.1.5"
+            domain = self._device.aor_domain
             basic = "open" if status.lower() in ("online", "available") else "closed"
             pidf = (
                 "<?xml version='1.0' encoding='UTF-8'?>"
                 "<presence xmlns='urn:ietf:params:xml:ns:pidf' "
-                f"entity='sip:{user}@sipcenter.vitro.com'>"
+                f"entity='sip:{user}@{domain}'>"
                 f"<tuple id='t1'><status><basic>{basic}</basic></status>"
                 f"<note>{status}</note></tuple></presence>"
             )
@@ -523,13 +531,13 @@ class KamailioSipServer(VitroDevice):
                     "jsonrpc": "2.0",
                     "method": "pua.publish",
                     "params": [
-                        f"sip:{user}@sipcenter.vitro.com",
+                        f"sip:{user}@{domain}",
                         "3600",
                         "presence",
                         "application/pidf+xml",
                         ".",
                         ".",
-                        f"sip:{ipv4}",
+                        f"sip:{domain}",
                         ".",
                         pidf,
                     ],

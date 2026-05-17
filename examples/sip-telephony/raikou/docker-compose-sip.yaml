@@ -42,7 +42,7 @@ services:
         environment:
             - KAM_LISTEN_IPv4=172.25.1.5
             - KAM_LISTEN_IPv6=2001:dead:beef:2::5
-            - KAM_LISTEN_ALIAS=sipcenter.boardfarm.com
+            - KAM_LISTEN_ALIAS=sipcenter
             - DNS_IPv4=172.25.1.2
             - LEGACY=yes
         privileged: true
@@ -64,7 +64,7 @@ services:
         environment:
             - SIP_PROXY_IPV4=172.25.1.5
             - SIP_PROXY_IPV6=2001:dead:beef:2::5
-            - SIP_DOMAIN=sipcenter.vitro.com
+            - SIP_DOMAIN=sipcenter.palco.com
             - VOICEMAIL_USER=voicemail
             - VOICEMAIL_PASSWORD=vmsecret
             - DNS_IPv4=172.25.1.2

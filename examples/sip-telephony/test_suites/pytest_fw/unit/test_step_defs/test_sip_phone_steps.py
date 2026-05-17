@@ -1187,13 +1187,13 @@ class TestPhoneHasNUnheardVoicemailMessage:
     ) -> None:
         phone_has_n_unheard_voicemail_message("phone1", "2", context_with_phones)
         context_with_phones.sipcenter.sip_server.set_mwi_status.assert_called_once_with(
-            "1001", True
+            "sip:1001@sipcenter", True
         )
 
     def test_sets_mwi_for_n_zero(self, context_with_phones: SimpleNamespace) -> None:
         phone_has_n_unheard_voicemail_message("phone1", "0", context_with_phones)
         context_with_phones.sipcenter.sip_server.set_mwi_status.assert_called_once_with(
-            "1001", False
+            "sip:1001@sipcenter", False
         )
 
 
@@ -1204,7 +1204,7 @@ class TestSipServerClearsVoicemail:
             "1001"
         )
         context_with_phones.sipcenter.sip_server.set_mwi_status.assert_called_once_with(
-            "1001", False
+            "sip:1001@sipcenter", False
         )
 
 

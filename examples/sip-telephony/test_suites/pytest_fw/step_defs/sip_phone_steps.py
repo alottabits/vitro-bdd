@@ -280,8 +280,8 @@ def validate_use_case_phone_requirements(
     bf_context.sipcenter = sipcenter
     bf_context.scenario_start_time = datetime.datetime.now()
 
-    sip_server_ip = sipcenter.sip_server.ipv4_addr
-    print(f"SIP server IP: {sip_server_ip}")
+    sipserver_fqdn = sipcenter.aor_domain
+    print(f"SIP server FQDN: {sipserver_fqdn}")
 
     phones_by_name = device_manager.get_devices_by_type(SipPhoneDevice)
     required = [row[0] for row in datatable[1:]]  # skip header row
@@ -298,7 +298,7 @@ def validate_use_case_phone_requirements(
         setattr(bf_context, name, phone)
         bf_context.configured_phones[name] = (name, phone)
 
-        phone.sip_phone.phone_config(ipv6_flag=False, sipserver_fqdn=sip_server_ip)
+        phone.sip_phone.phone_config(ipv6_flag=False, sipserver_fqdn=sipserver_fqdn)
         sipcenter.sip_server.add_user(phone.number, password="1234")
         phone.sip_phone.phone_start()
         # Poll until pjsua registers (up to 20s — pjsua can take ~15s to register)
@@ -859,8 +859,8 @@ def _register_phones_for_scenario(
     bf_context.sipcenter = sipcenter
     bf_context.scenario_start_time = datetime.datetime.now()
 
-    sip_server_ip = sipcenter.sip_server.ipv4_addr
-    print(f"SIP server IP: {sip_server_ip}")
+    sipserver_fqdn = sipcenter.aor_domain
+    print(f"SIP server FQDN: {sipserver_fqdn}")
 
     phones_by_name = device_manager.get_devices_by_type(SipPhoneDevice)
 
@@ -878,7 +878,7 @@ def _register_phones_for_scenario(
         setattr(bf_context, name, phone)
         bf_context.configured_phones[name] = (name, phone)
 
-        phone.sip_phone.phone_config(ipv6_flag=False, sipserver_fqdn=sip_server_ip)
+        phone.sip_phone.phone_config(ipv6_flag=False, sipserver_fqdn=sipserver_fqdn)
         sipcenter.sip_server.add_user(phone.number, password="1234")
         phone.sip_phone.phone_start()
         # Poll until pjsua registers (up to 20 s).
@@ -1353,13 +1353,13 @@ def phone_has_n_unheard_voicemail_message(phone_name, n, bf_context):
     # pending state.
     expected = int(n)
     if expected > 0:
-        bf_context.sipcenter.sip_server.set_mwi_status(phone.number, True)
+        bf_context.sipcenter.sip_server.set_mwi_status(phone.aors[0], True)
         print(
             f"✓ Admin shortcut: MWI set to waiting for {phone_name} "
             f"(simulating {expected} unheard message)"
         )
     else:
-        bf_context.sipcenter.sip_server.set_mwi_status(phone.number, False)
+        bf_context.sipcenter.sip_server.set_mwi_status(phone.aors[0], False)
 
 
 @given("{phone_name} has {n} unheard voicemail messages")
@@ -1373,7 +1373,7 @@ def sip_server_clears_voicemail(phone_name, bf_context):
     """Clear the mailbox on disk + publish ``Messages-Waiting: no`` via MWI."""
     phone = get_phone_by_name(bf_context, phone_name)
     bf_context.sipcenter.sip_server.clear_voicemail(phone.number)
-    bf_context.sipcenter.sip_server.set_mwi_status(phone.number, False)
+    bf_context.sipcenter.sip_server.set_mwi_status(phone.aors[0], False)
     print(f"✓ sip server cleared {phone_name}'s voicemail and MWI")
 
 

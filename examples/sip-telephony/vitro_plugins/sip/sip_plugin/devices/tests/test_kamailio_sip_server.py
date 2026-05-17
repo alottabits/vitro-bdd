@@ -303,36 +303,28 @@ def _extract_jsonrpc_payload(execute_command_mock):
 
 
 def test_set_mwi_status_posts_pua_publish(srv):
-    """set_mwi_status() issues a JSONRPC pua.publish via docker-exec curl.
+    """set_mwi_status(aor, waiting) issues a JSONRPC pua.publish via curl.
 
-    The presentity_uri is keyed by the sipcenter IP (not the FQDN). This is
-    intentional and verified empirically: pjsua phones in this testbed are
-    started with ``--id sip:<num>@<sipcenter-ipv4>`` (the phones don't have
-    FQDNs of their own), and pjsua's MWI subscription uses that same
-    IP-form URI as the SUBSCRIBE Request-URI::
-
-        SUBSCRIBE sip:2000@172.25.1.5 SIP/2.0
-        Event: message-summary
-
-    Kamailio stores the active_watchers row under that exact URI. For
-    pua.publish to fire a NOTIFY back to phone2, set_mwi_status must
-    publish under the same key. (notify_presence/subscribe_to_user use
-    FQDN-form because they operate on the presentity table via a
-    server-initiated flow that never crosses the wire — different table,
-    different keying convention.)
+    Caller passes the phone's own AOR (typically ``phone.aors[0]``). The
+    presentity_uri in pua.publish must match what pjsua's MWI SUBSCRIBE
+    recorded in kamailio's ``active_watchers`` row; passing the AOR
+    through unchanged keeps that match correct regardless of whether the
+    testbed uses FQDN, IPv4-literal, or IPv6-bracketed-literal hosts.
     """
     srv.execute_command = MagicMock(return_value="")
-    srv.sip_server.set_mwi_status("1000", waiting=True)
+    srv.sip_server.set_mwi_status("sip:1000@sipcenter", waiting=True)
     payload = _extract_jsonrpc_payload(srv.execute_command)
     assert payload["method"] == "pua.publish"
-    assert payload["params"][0] == "sip:1000@172.25.1.5"
+    assert payload["params"][0] == "sip:1000@sipcenter"
     assert payload["params"][2] == "message-summary"
+    # params[6] is the sender URI — bare sip:host derived from the AOR's domain.
+    assert payload["params"][6] == "sip:sipcenter"
     assert "Messages-Waiting: yes" in payload["params"][-1]
 
 
 def test_set_mwi_status_off(srv):
     srv.execute_command = MagicMock(return_value="")
-    srv.sip_server.set_mwi_status("1000", waiting=False)
+    srv.sip_server.set_mwi_status("sip:1000@sipcenter", waiting=False)
     payload = _extract_jsonrpc_payload(srv.execute_command)
     assert "Messages-Waiting: no" in payload["params"][-1]
 
@@ -372,8 +364,8 @@ def test_subscribe_to_user_posts_pua_subscribe(srv):
     srv.sip_server.subscribe_to_user("1000", "2000")
     payload = _extract_jsonrpc_payload(srv.execute_command)
     assert payload["method"] == "pua.subscribe"
-    assert "sip:1000@sipcenter.vitro.com" in payload["params"]
-    assert "sip:2000@sipcenter.vitro.com" in payload["params"]
+    assert "sip:1000@sipcenter" in payload["params"]
+    assert "sip:2000@sipcenter" in payload["params"]
     assert "presence" in payload["params"]
 
 
@@ -407,14 +399,14 @@ def test_send_offline_message_raises_documented_not_implemented(srv):
 def test_get_offline_messages_parses_silo_rows(srv):
     srv.execute_command = MagicMock(
         return_value=(
-            "sip:1000@sipcenter.vitro.com\thello there\t2026-04-22 10:00:00\n"
-            "sip:1001@sipcenter.vitro.com\tsecond msg\t2026-04-22 10:01:00\n"
+            "sip:1000@sipcenter\thello there\t2026-04-22 10:00:00\n"
+            "sip:1001@sipcenter\tsecond msg\t2026-04-22 10:01:00\n"
         )
     )
     msgs = srv.sip_server.get_offline_messages("2000")
     assert len(msgs) == 2
     assert msgs[0] == {
-        "from": "sip:1000@sipcenter.vitro.com",
+        "from": "sip:1000@sipcenter",
         "body": "hello there",
         "timestamp": "2026-04-22 10:00:00",
     }

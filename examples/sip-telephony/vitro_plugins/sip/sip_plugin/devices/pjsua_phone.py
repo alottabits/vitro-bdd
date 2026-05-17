@@ -98,6 +98,9 @@ class PjsuaPhone(VitroDevice):
         self.phone_started: bool = False
         # Set in phone_config(); initial value is the legacy default.
         self._sipserver_fqdn: str = "sipcenter.boardfarm.com"
+        # SipPhoneDevice.aors — populated in phone_config() once the server
+        # FQDN is known. Single-line phone; multi-line testbeds would append.
+        self.aors: list[str] = []
         self.sip_phone = self._SipPhoneImpl(self)
         # SipPhoneDevice archetype additionally requires ip_interface and
         # dhcp_client capability namespaces. Wrapped here over the substrate's
@@ -241,6 +244,8 @@ class PjsuaPhone(VitroDevice):
             device = self._device
             # Store fqdn so dial() can use it after pjsua is in the foreground
             device._sipserver_fqdn = sipserver_fqdn
+            # Populate SipPhoneDevice.aors with the primary line's AOR.
+            device.aors = [f"sip:{device.number}@{sipserver_fqdn}"]
             cfg = _pjsua_cmdline(
                 number=device.number,
                 sipserver_fqdn=sipserver_fqdn,

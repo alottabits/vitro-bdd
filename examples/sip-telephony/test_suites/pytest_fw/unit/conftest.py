@@ -62,6 +62,7 @@ def _make_phone(name: str, number: str) -> MagicMock:
     phone = MagicMock(name=name)
     phone.device_name = name
     phone.number = number
+    phone.aors = [f"sip:{number}@sipcenter"]
 
     sip_phone = MagicMock(name=f"{name}.sip_phone")
     sip_phone.is_idle.return_value = True
