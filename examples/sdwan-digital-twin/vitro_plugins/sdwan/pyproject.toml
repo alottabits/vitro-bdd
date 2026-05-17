@@ -1,18 +1,17 @@
 [project]
-name = "palco-sdwan"
+name = "vitro-sdwan"
 version = "0.1.0"
-description = "Palco plugin for SD-WAN digital twin testing"
+description = "Vitro plugin for SD-WAN digital twin testing"
 requires-python = ">=3.11"
 dependencies = [
-    "palco",
+    "vitro",
     "testprotocols",
-    "palco-linux-bases",
     "testoperations",
     "playwright",
     "httpx>=0.27",
 ]
 
-[project.entry-points."palco"]
+[project.entry-points."vitro"]
 sdwan = "sdwan_plugin"
 
 [build-system]
