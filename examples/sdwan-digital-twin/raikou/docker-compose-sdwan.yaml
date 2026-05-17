@@ -15,9 +15,9 @@
 #
 # See: docs/SDWAN_Testbed_Configuration.md
 # See: docs/Testbed_CA_Setup.md
-# Usage: docker compose -p palco-bdd-sdwan -f docker-compose-sdwan.yaml up -d
+# Usage: docker compose -p vitro-bdd-sdwan -f docker-compose-sdwan.yaml up -d
 
-name: palco-bdd-sdwan
+name: vitro-bdd-sdwan
 ---
 services:
 

@@ -42,7 +42,7 @@ Install on a new host:
 
 ```bash
 sudo tee /etc/logrotate.d/sdwan-testbed > /dev/null <<'EOF'
-/path/to/palco-bdd/examples/sdwan-digital-twin/raikou/logs/sdwan-testbed.log {
+/path/to/vitro-bdd/examples/sdwan-digital-twin/raikou/logs/sdwan-testbed.log {
     daily
     rotate 7
     copytruncate
