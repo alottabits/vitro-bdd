@@ -1,17 +1,16 @@
 [project]
-name = "palco-sip"
+name = "vitro-sip"
 version = "0.1.0"
-description = "Palco plugin for SIP telephony testing (Kamailio + pjsua)"
+description = "Vitro plugin for SIP telephony testing (Kamailio + pjsua)"
 requires-python = ">=3.11"
 dependencies = [
-    "palco",
+    "vitro",
     "testprotocols",
     "testoperations",
-    "palco-linux-bases",
     "pexpect>=4.9",
 ]
 
-[project.entry-points."palco"]
+[project.entry-points."vitro"]
 sip = "sip_plugin"
 
 [build-system]

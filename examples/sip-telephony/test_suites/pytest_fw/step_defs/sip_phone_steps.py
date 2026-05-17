@@ -22,7 +22,7 @@ def get_phone_by_name(bf_context: Any, phone_name: str) -> SipPhoneDevice:
     """Get phone fixture by name.
 
     Args:
-        bf_context: Palco context object
+        bf_context: Vitro context object
         phone_name: Name of the phone (e.g. phone1, phone2)
 
     Returns:
@@ -44,7 +44,7 @@ def get_phone_by_role(bf_context: Any, role: str) -> SipPhoneDevice:
     """Get phone fixture by role (caller/callee).
 
     Args:
-        bf_context: Palco context object
+        bf_context: Vitro context object
         role: Phone role (caller or callee)
 
     Returns:
@@ -1191,7 +1191,7 @@ def phone_has_voicemail_enabled(phone_name, bf_context):
         "mysql -uroot -p$KAM_DB_PWD kamailio -e "
         f'"INSERT INTO usr_preferences (uuid, username, domain, attribute, '
         f"type, value) VALUES (UUID(), '{phone.number}', "
-        f"'sipcenter.palco.com', 'voicemail', 0, '1')\" 2>/dev/null"
+        f"'sipcenter.vitro.com', 'voicemail', 0, '1')\" 2>/dev/null"
     )
     print(f"{phone_name} ({phone.number}) voicemail preference ENABLED")
 

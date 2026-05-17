@@ -32,13 +32,13 @@ def bf_context() -> SimpleNamespace:
 
 @pytest.fixture
 def device_manager() -> MagicMock:
-    """Mock palco ``device_manager``. Tests configure look-ups per case."""
+    """Mock vitro ``device_manager``. Tests configure look-ups per case."""
     return MagicMock(name="device_manager")
 
 
 @pytest.fixture
-def palco_config() -> SimpleNamespace:
-    """Minimal palco config — sip_phone_steps does not consume env_config."""
+def vitro_config() -> SimpleNamespace:
+    """Minimal vitro config — sip_phone_steps does not consume env_config."""
     return SimpleNamespace(env_config={"environment_def": {}})
 
 

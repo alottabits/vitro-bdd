@@ -74,7 +74,7 @@ def test_restart_uses_service_wrapper(srv):
 
 
 # ----------------------------------------------------------------------
-# palco_device_boot
+# vitro_device_boot
 # ----------------------------------------------------------------------
 
 
@@ -91,7 +91,7 @@ def test_palco_device_boot_succeeds_when_uptime_reached(
     )
     srv._connect = MagicMock()
     with patch("time.sleep"):
-        srv.palco_device_boot(device_config, cmdline_args, device_manager=None)
+        srv.vitro_device_boot(device_config, cmdline_args, device_manager=None)
     # At least two probe calls — we do NOT invoke killall / direct kamailio.
     calls = [c.args[0] for c in srv.execute_command.call_args_list]
     assert all("kamcmd core.uptime" in c for c in calls)
@@ -107,7 +107,7 @@ def test_palco_device_boot_timeout_raises(srv, device_config, cmdline_args):
     times = iter([0.0, 10.0, 70.0])
     with patch("time.sleep"), patch("time.monotonic", side_effect=lambda: next(times)):
         with pytest.raises(RuntimeError, match="did not become responsive"):
-            srv.palco_device_boot(device_config, cmdline_args, device_manager=None)
+            srv.vitro_device_boot(device_config, cmdline_args, device_manager=None)
 
 
 # ----------------------------------------------------------------------
@@ -303,7 +303,7 @@ def test_set_mwi_status_posts_pua_publish(srv):
     srv.sip_server.set_mwi_status("1000", waiting=True)
     payload = _extract_jsonrpc_payload(srv.execute_command)
     assert payload["method"] == "pua.publish"
-    assert payload["params"][0] == "sip:1000@sipcenter.palco.com"
+    assert payload["params"][0] == "sip:1000@sipcenter.vitro.com"
     assert payload["params"][2] == "message-summary"
     assert "Messages-Waiting: yes" in payload["params"][-1]
 
@@ -350,8 +350,8 @@ def test_subscribe_to_user_posts_pua_subscribe(srv):
     srv.sip_server.subscribe_to_user("1000", "2000")
     payload = _extract_jsonrpc_payload(srv.execute_command)
     assert payload["method"] == "pua.subscribe"
-    assert "sip:1000@sipcenter.palco.com" in payload["params"]
-    assert "sip:2000@sipcenter.palco.com" in payload["params"]
+    assert "sip:1000@sipcenter.vitro.com" in payload["params"]
+    assert "sip:2000@sipcenter.vitro.com" in payload["params"]
     assert "presence" in payload["params"]
 
 
@@ -385,14 +385,14 @@ def test_send_offline_message_raises_documented_not_implemented(srv):
 def test_get_offline_messages_parses_silo_rows(srv):
     srv.execute_command = MagicMock(
         return_value=(
-            "sip:1000@sipcenter.palco.com\thello there\t2026-04-22 10:00:00\n"
-            "sip:1001@sipcenter.palco.com\tsecond msg\t2026-04-22 10:01:00\n"
+            "sip:1000@sipcenter.vitro.com\thello there\t2026-04-22 10:00:00\n"
+            "sip:1001@sipcenter.vitro.com\tsecond msg\t2026-04-22 10:01:00\n"
         )
     )
     msgs = srv.sip_server.get_offline_messages("2000")
     assert len(msgs) == 2
     assert msgs[0] == {
-        "from": "sip:1000@sipcenter.palco.com",
+        "from": "sip:1000@sipcenter.vitro.com",
         "body": "hello there",
         "timestamp": "2026-04-22 10:00:00",
     }

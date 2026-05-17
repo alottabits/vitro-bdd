@@ -2,9 +2,9 @@
 
 Ported from sdwan-digital-twin example.
 Changes from boardfarm-bdd:
-  - Imports from pytest_palco instead of pytest_boardfarm3
+  - Imports from pytest_vitro instead of pytest_boardfarm3
   - Removed CPE/ACS-specific device fixtures
-  - palco_config fixture replaces boardfarm_config
+  - vitro_config fixture replaces boardfarm_config
 """
 
 import ast
@@ -18,14 +18,14 @@ from pathlib import Path
 
 import pytest
 from pytest_bdd import given, parsers, then, when
-from pytest_palco.palco_fixtures import (
+from pytest_vitro.vitro_fixtures import (
     bf_context,
     device_manager,
-    palco_config,
+    vitro_config,
 )
 
 # Re-export fixtures so pytest discovers them
-__all__ = ["bf_context", "device_manager", "palco_config"]
+__all__ = ["bf_context", "device_manager", "vitro_config"]
 
 
 # ---------------------------------------------------------------------------

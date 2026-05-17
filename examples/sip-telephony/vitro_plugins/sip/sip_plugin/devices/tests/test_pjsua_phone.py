@@ -319,8 +319,8 @@ def test_registrar_host_uses_alias_when_configured():
     while --id continues to use sipserver_fqdn for AOR compatibility."""
     cfg = _pjsua_cmdline(
         number="1000",
-        sipserver_fqdn="sipcenter.palco.com",
+        sipserver_fqdn="sipcenter.vitro.com",
         sipserver_registrar_host="sipcenter",
     )
-    assert "--id sip:1000@sipcenter.palco.com " in cfg
+    assert "--id sip:1000@sipcenter.vitro.com " in cfg
     assert "--registrar sip:sipcenter " in cfg

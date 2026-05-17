@@ -10,8 +10,8 @@
 # Usage: render-zone.sh <input_json> <output_zone>
 #
 # Structure note: parameters are explicit inputs/outputs so the script can
-# be moved to palco-bdd/shared/ or palco-commons later without a rewrite.
-# Do not hard-code paths inside the script.
+# be moved to a shared location later without a rewrite. Do not hard-code
+# paths inside the script.
 set -euo pipefail
 
 IN="${1:?usage: render-zone.sh <input_json> <output_zone>}"

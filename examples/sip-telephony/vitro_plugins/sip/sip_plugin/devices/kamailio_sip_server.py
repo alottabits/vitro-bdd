@@ -9,7 +9,7 @@ This driver rides on sipcenter v1.3.0's capabilities:
 * ``init.sh`` in the image owns all start-up sequencing (Kamailio start,
   RTPEngine start, rsyslog piping of kamailio logs into
   ``/var/log/kamailio/kamailio.log``).  The driver does not second-guess
-  it — ``palco_device_boot`` only waits for ``kamcmd core.uptime`` to
+  it — ``vitro_device_boot`` only waits for ``kamcmd core.uptime`` to
   become responsive.
 * The dialog module is loaded, so ``kamcmd dlg.stats_active`` is the
   authoritative source of active-call counts.
@@ -37,11 +37,11 @@ from typing import Any
 
 import pexpect
 
-from palco import hookimpl
-from palco.devices.base_devices.palco_device import PalcoDevice
-from palco.exceptions import SCPConnectionError
-from palco.libraries.connections.local_cmd import LocalCmd
-from palco.libraries.palco_pexpect import PalcoPexpect
+from vitro import hookimpl
+from vitro.devices.base_devices.vitro_device import VitroDevice
+from vitro.exceptions import SCPConnectionError
+from vitro.libraries.connections.local_cmd import LocalCmd
+from vitro.libraries.vitro_pexpect import VitroPexpect
 
 from . import _linux_iface as _iface
 from ._connect import _normalize_prompt, close_console, open_console
@@ -49,20 +49,20 @@ from ._connect import _normalize_prompt, close_console, open_console
 logger = logging.getLogger(__name__)
 
 
-class KamailioSipServer(PalcoDevice):
+class KamailioSipServer(VitroDevice):
     """Kamailio SIP server device driver."""
 
     device_type = "linux_sip_server"
 
     def __init__(self, config: dict, cmdline_args: Namespace) -> None:
         super().__init__(config, cmdline_args)
-        self._console: PalcoPexpect | None = None
+        self._console: VitroPexpect | None = None
         self._ipv4 = config.get("ipv4_addr")
         self._ipv6 = config.get("ipv6_addr")
         self.sip_server = self._SipServerImpl(self)
         # SipServerDevice archetype additionally requires pcap and
-        # file_transfer capability namespaces. Wrapped here over
-        # LinuxDevice's native methods so the driver structurally
+        # file_transfer capability namespaces. Wrapped here over the
+        # substrate's native methods so the driver structurally
         # satisfies SipServerDevice for tests that need to capture
         # SIP signalling pcaps or pull voicemail / log files off
         # the server.
@@ -70,7 +70,7 @@ class KamailioSipServer(PalcoDevice):
         self.file_transfer = self._FileTransferImpl(self)
 
     @hookimpl
-    def palco_device_boot(self, config, cmdline_args, device_manager) -> None:
+    def vitro_device_boot(self, config, cmdline_args, device_manager) -> None:
         """Boot hook: connect and wait for Kamailio to become responsive.
 
         The sipcenter v1.3.0 image's ``init.sh`` handles all start-up
@@ -88,7 +88,7 @@ class KamailioSipServer(PalcoDevice):
         raise RuntimeError("sipcenter kamailio did not become responsive within 60s")
 
     @hookimpl
-    def palco_device_configure(self, config, cmdline_args, device_manager) -> None:
+    def vitro_device_configure(self, config, cmdline_args, device_manager) -> None:
         logger.info("%s configure (noop)", self.device_name)
 
     def close(self) -> None:
@@ -105,10 +105,10 @@ class KamailioSipServer(PalcoDevice):
             raise RuntimeError(msg)
         return self._console.execute_command(cmd, timeout=timeout)
 
-    def get_interactive_consoles(self) -> dict[str, PalcoPexpect]:
+    def get_interactive_consoles(self) -> dict[str, VitroPexpect]:
         return {"console": self._console} if self._console else {}
 
-    def _require_console(self) -> PalcoPexpect:
+    def _require_console(self) -> VitroPexpect:
         if self._console is None:
             msg = f"{self.device_name}: not connected"
             raise RuntimeError(msg)
@@ -494,8 +494,8 @@ class KamailioSipServer(PalcoDevice):
                     "jsonrpc": "2.0",
                     "method": "pua.subscribe",
                     "params": [
-                        f"sip:{watcher}@sipcenter.palco.com",
-                        f"sip:{watched}@sipcenter.palco.com",
+                        f"sip:{watcher}@sipcenter.vitro.com",
+                        f"sip:{watched}@sipcenter.vitro.com",
                         "presence",
                         "3600",
                     ],
@@ -506,7 +506,7 @@ class KamailioSipServer(PalcoDevice):
         def notify_presence(self, user: str, status: str) -> None:
             """Publish a ``presence`` PIDF document for *user*.
 
-            Maps palco's presence string to a PIDF ``<basic>`` value:
+            Maps vitro's presence string to a PIDF ``<basic>`` value:
             "online"/"available" → "open", everything else → "closed".
             """
             ipv4 = self._device._ipv4 or "172.25.1.5"
@@ -514,7 +514,7 @@ class KamailioSipServer(PalcoDevice):
             pidf = (
                 "<?xml version='1.0' encoding='UTF-8'?>"
                 "<presence xmlns='urn:ietf:params:xml:ns:pidf' "
-                f"entity='sip:{user}@sipcenter.palco.com'>"
+                f"entity='sip:{user}@sipcenter.vitro.com'>"
                 f"<tuple id='t1'><status><basic>{basic}</basic></status>"
                 f"<note>{status}</note></tuple></presence>"
             )
@@ -523,7 +523,7 @@ class KamailioSipServer(PalcoDevice):
                     "jsonrpc": "2.0",
                     "method": "pua.publish",
                     "params": [
-                        f"sip:{user}@sipcenter.palco.com",
+                        f"sip:{user}@sipcenter.vitro.com",
                         "3600",
                         "presence",
                         "application/pidf+xml",
@@ -599,11 +599,11 @@ class KamailioSipServer(PalcoDevice):
 
     # --------------------------------------------------------------------- #
     # PcapCapture capability — required by the SipServerDevice archetype.
-    # All methods delegate to LinuxDevice's native implementations.
+    # All methods delegate to the substrate's native implementations.
     # --------------------------------------------------------------------- #
 
     class _PcapCaptureImpl:
-        """Concrete PcapCapture capability over LinuxDevice's native methods."""
+        """Concrete PcapCapture capability over the substrate's native methods."""
 
         def __init__(self, device: "KamailioSipServer") -> None:
             self._device = device
@@ -640,11 +640,11 @@ class KamailioSipServer(PalcoDevice):
 
     # --------------------------------------------------------------------- #
     # FileTransfer capability — required by the SipServerDevice archetype.
-    # All methods delegate to LinuxDevice's native methods.
+    # All methods delegate to the substrate's native methods.
     # --------------------------------------------------------------------- #
 
     class _FileTransferImpl:
-        """Concrete FileTransfer capability over LinuxDevice's native methods."""
+        """Concrete FileTransfer capability over the substrate's native methods."""
 
         def __init__(self, device: "KamailioSipServer") -> None:
             self._device = device

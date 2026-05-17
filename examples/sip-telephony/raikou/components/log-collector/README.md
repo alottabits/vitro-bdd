@@ -42,7 +42,7 @@ Install on a new host:
 
 ```bash
 sudo tee /etc/logrotate.d/sip-testbed > /dev/null <<'EOF'
-/path/to/palco-bdd/examples/sip-telephony/raikou/logs/sip-testbed.log {
+/path/to/vitro-bdd/examples/sip-telephony/raikou/logs/sip-testbed.log {
     daily
     rotate 7
     copytruncate

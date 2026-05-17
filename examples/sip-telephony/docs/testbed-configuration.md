@@ -1,7 +1,7 @@
 # SIP Telephony — Testbed Configuration
 
-**Status:** Deployed — palco-bdd port of UC-SIP-01/02/03
-**Related:** [`../README.md`](../README.md) · [`../../../docs/architecture/palco-five-layer-model.md`](../../../docs/architecture/palco-five-layer-model.md)
+**Status:** Deployed — vitro-bdd port of UC-SIP-01/02/03
+**Related:** [`../README.md`](../README.md) · [`../../../docs/architecture/vitro-five-layer-model.md`](../../../docs/architecture/vitro-five-layer-model.md)
 
 ---
 
@@ -11,24 +11,24 @@ The SIP-telephony testbed uses **dedicated configuration files** so it can coexi
 
 | Purpose | File | Location |
 | :--- | :--- | :--- |
-| **Palco inventory** | `inventory.json` | `palco_config/inventory.json` |
-| **Palco environment** | `environment.json` | `palco_config/environment.json` |
+| **Vitro inventory** | `inventory.json` | `vitro_config/inventory.json` |
+| **Vitro environment** | `environment.json` | `vitro_config/environment.json` |
 | **Docker Compose** | `docker-compose-sip.yaml` | `raikou/docker-compose-sip.yaml` |
 | **Raikou OVS topology** | `config_sip.json` | `raikou/config_sip.json` |
 | **DNS zone** | `sip-segment.conf` | `raikou/zone/sip-segment.conf` |
 
-**Docker project name:** `palco-bdd-sip` (set via `name:` in `docker-compose-sip.yaml` or `-p palco-bdd-sip`).
+**Docker project name:** `vitro-bdd-sip` (set via `name:` in `docker-compose-sip.yaml` or `-p vitro-bdd-sip`).
 
 **CLI usage:**
 ```bash
 # Bring the SIP testbed up
-docker compose -p palco-bdd-sip -f raikou/docker-compose-sip.yaml up -d
+docker compose -p vitro-bdd-sip -f raikou/docker-compose-sip.yaml up -d
 
 # Run pytest-bdd scenarios (from the example root, with the project venv activated)
 pytest test_suites/pytest_fw/ \
     --board-name sip-telephony \
-    --inventory-config palco_config/inventory.json \
-    --env-config palco_config/environment.json
+    --inventory-config vitro_config/inventory.json \
+    --env-config vitro_config/environment.json
 ```
 
 ---
@@ -39,7 +39,7 @@ The SIP-telephony testbed simulates a deliberately CPE/NAT-free SIP environment:
 
 It operates on two distinct network layers:
 
-- **OVS Management Bridge** (`192.168.55.0/24`): Host access. Most containers expose SSH on the mgmt bridge, but **palco accesses every device via `docker exec` (`connection_type: local_cmd`)** for both the SIP proxy and the phones — there is no `authenticated_ssh` device in this example's inventory.
+- **OVS Management Bridge** (`192.168.55.0/24`): Host access. Most containers expose SSH on the mgmt bridge, but **vitro accesses every device via `docker exec` (`connection_type: local_cmd`)** for both the SIP proxy and the phones — there is no `authenticated_ssh` device in this example's inventory.
 - **Simulated Network** (`sip-segment` 172.25.1.0/24): A single OVS bridge where SIP signalling, RTP, MWI NOTIFYs, and DNS queries all flow.
 
 The Raikou orchestrator container reads `raikou/config_sip.json`, which declares the OVS bridge topology and the interface assignments. Docker Compose (`raikou/docker-compose-sip.yaml`) starts the containers; Raikou wires them together via OVS.
@@ -52,11 +52,11 @@ The Raikou orchestrator container reads `raikou/config_sip.json`, which declares
 
 ### 1.1 Component Overview
 
-| Component | Palco Role | Container Name | Description |
+| Component | Vitro Role | Container Name | Description |
 | :--- | :--- | :--- | :--- |
 | **SIP Proxy** | DUT (`linux_sip_server`) | `sipcenter` | Kamailio + RTPEngine. Dialog tracking, presence/MWI via `pua_rpc`, offline SIP MESSAGE via `msilo`, JSONRPC admin channel. Authoritative log: `/var/log/kamailio/kamailio.log`. Authoritative dialog count: `kamcmd dlg.stats_active`. Accessed via `docker exec`. |
-| **DNS Server** | Infrastructure | `sip-dns` | dnsmasq A/AAAA records for `sipcenter.palco.com`, `sipcenter.boardfarm.com`, `voicemail`. Every SIP consumer has `DNS_IPv4=172.25.1.2` so they resolve hostnames over the test bridge. |
-| **Voicemail Sidecar** | Infrastructure | `voicemail` | Asterisk `app_voicemail`. Registers with sipcenter as `voicemail@sipcenter.palco.com`. Publishes MWI NOTIFYs via `pua.publish` JSONRPC. |
+| **DNS Server** | Infrastructure | `sip-dns` | dnsmasq A/AAAA records for `sipcenter.vitro.com`, `sipcenter.boardfarm.com`, `voicemail`. Every SIP consumer has `DNS_IPv4=172.25.1.2` so they resolve hostnames over the test bridge. |
+| **Voicemail Sidecar** | Infrastructure | `voicemail` | Asterisk `app_voicemail`. Registers with sipcenter as `voicemail@sipcenter.vitro.com`. Publishes MWI NOTIFYs via `pua.publish` JSONRPC. |
 | **Phone 1** | Endpoint (`linux_sip_phone`) | `phone1` | pjsua, extension `1000`. Accessed via `docker exec`. |
 | **Phone 2** | Endpoint (`linux_sip_phone`) | `phone2` | pjsua, extension `2000`. Accessed via `docker exec`. |
 | **Phone 3** | Endpoint (`linux_sip_phone`) | `phone3` | pjsua, extension `3000`. Reserved for scenarios that need a third party (e.g. busy-state setup). Accessed via `docker exec`. |
@@ -76,7 +76,7 @@ The Raikou orchestrator container reads `raikou/config_sip.json`, which declares
 
 ### 2.1 OVS Management Bridge
 
-All containers use `network_mode: none`. Mgmt-bridge IPs are exposed for SSH and diagnostics, but the SIP devices themselves are configured in palco's inventory with `connection_type: local_cmd` (`docker exec`). This sidesteps the need for SSH credentials inside the SIP-test fixture.
+All containers use `network_mode: none`. Mgmt-bridge IPs are exposed for SSH and diagnostics, but the SIP devices themselves are configured in vitro's inventory with `connection_type: local_cmd` (`docker exec`). This sidesteps the need for SSH credentials inside the SIP-test fixture.
 
 ![OVS Management Bridge — SIP Telephony](sip-management-bridge.svg)
 
@@ -105,7 +105,7 @@ This is the functional testbed network created by Raikou using OVS. SIP signalli
 | `phone2` | `eth-sip` | `172.25.1.11/24` | — | pjsua ext `2000` — gw `172.25.1.5` |
 | `phone3` | `eth-sip` | `172.25.1.12/24` | — | pjsua ext `3000` — gw `172.25.1.5` |
 
-> **DNS resolution.** Every SIP consumer (`sipcenter`, `voicemail`, `phone{1,2,3}`) has `DNS_IPv4=172.25.1.2` set in the compose env. Images that support DNS (`sip:v1.3.0`, `voicemail:v1.0.2+`, `phone:v1.2.0`) write `nameserver 172.25.1.2` into `/etc/resolv.conf` at startup, so hostnames like `sipcenter.palco.com` resolve over the test bridge rather than via the Docker default.
+> **DNS resolution.** Every SIP consumer (`sipcenter`, `voicemail`, `phone{1,2,3}`) has `DNS_IPv4=172.25.1.2` set in the compose env. Images that support DNS (`sip:v1.3.0`, `voicemail:v1.0.2+`, `phone:v1.2.0`) write `nameserver 172.25.1.2` into `/etc/resolv.conf` at startup, so hostnames like `sipcenter.vitro.com` resolve over the test bridge rather than via the Docker default.
 
 ---
 
@@ -181,16 +181,16 @@ All test-traffic containers run with `network_mode: none` — Raikou is the sole
 
 ### 5.1 Access Summary
 
-All containers use `network_mode: none`. Mgmt access is via the OVS `mgmt` bridge. Note that **palco itself accesses every SIP device via `docker exec`** — the mgmt-bridge IPs below are for diagnostics, not for the test runner.
+All containers use `network_mode: none`. Mgmt access is via the OVS `mgmt` bridge. Note that **vitro itself accesses every SIP device via `docker exec`** — the mgmt-bridge IPs below are for diagnostics, not for the test runner.
 
-| Container | Mgmt IP | Services on mgmt | Palco access |
+| Container | Mgmt IP | Services on mgmt | Vitro access |
 | :--- | :--- | :--- | :--- |
 | `sip-dns` | `192.168.55.2` | — | `docker exec -it sip-dns sh` |
-| `sipcenter` | `192.168.55.5` | — (test traffic only on sip-segment) | `docker exec -it sipcenter bash` (palco) |
+| `sipcenter` | `192.168.55.5` | — (test traffic only on sip-segment) | `docker exec -it sipcenter bash` (vitro) |
 | `voicemail` | `192.168.55.6` | — | `docker exec -it voicemail bash` |
-| `phone1` | `192.168.55.10` | — | `docker exec -it phone1 bash` (palco) |
-| `phone2` | `192.168.55.11` | — | `docker exec -it phone2 bash` (palco) |
-| `phone3` | `192.168.55.12` | — | `docker exec -it phone3 bash` (palco) |
+| `phone1` | `192.168.55.10` | — | `docker exec -it phone1 bash` (vitro) |
+| `phone2` | `192.168.55.11` | — | `docker exec -it phone2 bash` (vitro) |
+| `phone3` | `192.168.55.12` | — | `docker exec -it phone3 bash` (vitro) |
 | `log-collector` | — | — | `tail -f raikou/logs/sip-testbed.log` |
 
 ### 5.2 Component Image Sources
@@ -227,9 +227,9 @@ The Fluent Bit configuration is mounted from `raikou/components/log-collector/`.
 
 ---
 
-## 6. Palco Integration
+## 6. Vitro Integration
 
-### 6.1 Inventory (`palco_config/inventory.json`)
+### 6.1 Inventory (`vitro_config/inventory.json`)
 
 Inventory holds device identity and connection details. Every device uses `local_cmd` (`docker exec`); there is no `authenticated_ssh` here. Phone numbers are part of the device config (consumed by the `linux_sip_phone` driver to register with `sipcenter`).
 
@@ -274,9 +274,9 @@ Inventory holds device identity and connection details. Every device uses `local
 }
 ```
 
-`voicemail` and `sip-dns` are infrastructure containers — they do not appear in the palco inventory. The voicemail sidecar's reachability is asserted via `docker inspect` and `pjsip show registrations` inside one of the voicemail step defs, not via a palco device.
+`voicemail` and `sip-dns` are infrastructure containers — they do not appear in the vitro inventory. The voicemail sidecar's reachability is asserted via `docker inspect` and `pjsip show registrations` inside one of the voicemail step defs, not via a vitro device.
 
-### 6.2 Environment (`palco_config/environment.json`)
+### 6.2 Environment (`vitro_config/environment.json`)
 
 Per-device defaults plus the SLA budget for call-flow steps. The phone `number` keys here are convention-only; the driver reads them from `inventory.json`.
 
@@ -306,13 +306,13 @@ Per-device defaults plus the SLA budget for call-flow steps. The phone `number` 
 
 ### 6.3 Startup Sequence
 
-1. **`docker compose -p palco-bdd-sip -f raikou/docker-compose-sip.yaml up -d`** — starts all containers. The `orchestrator` waits on every test-traffic container via `depends_on`. Voicemail and phones depend on `sip-dns` so DNS is up first.
+1. **`docker compose -p vitro-bdd-sip -f raikou/docker-compose-sip.yaml up -d`** — starts all containers. The `orchestrator` waits on every test-traffic container via `depends_on`. Voicemail and phones depend on `sip-dns` so DNS is up first.
 2. **Raikou** reads `config_sip.json`, creates the `mgmt` + `sip-segment` OVS bridges, and injects veth pairs into each container with the configured IPs.
-3. **`sip-dns`** starts dnsmasq using the zone file mounted from `raikou/zone/sip-segment.conf`. It serves A/AAAA records for `sipcenter.palco.com`, `sipcenter.boardfarm.com`, and `voicemail`.
-4. **`sipcenter`** starts Kamailio (with dialog, pua_rpc, msilo modules) and RTPEngine. It listens on `172.25.1.5` for SIP and on the JSONRPC Unix socket for admin operations. The container's own resolver is pointed at `172.25.1.2` so that `voicemail@sipcenter.palco.com` registrations resolve correctly.
-5. **`voicemail`** starts Asterisk's `app_voicemail` and registers as `voicemail@sipcenter.palco.com` against `sipcenter` over the test bridge.
-6. **`phone1`/`phone2`/`phone3`** start with pjsua but do not register at boot — palco's UC-SIP background steps drive registration per scenario.
-7. **Palco** parses `inventory.json` + `environment.json`, instantiates the SIP devices, and runs each plugin's `palco_device_boot`/`palco_device_configure` hooks. Per-scenario `validate_use_case_phone_requirements` (UC-SIP-01) or `at_least_two_phones_registered` (UC-SIP-02/03) configures and registers exactly the phones the feature file requires, then tears them down (`phone_kill`) afterwards.
+3. **`sip-dns`** starts dnsmasq using the zone file mounted from `raikou/zone/sip-segment.conf`. It serves A/AAAA records for `sipcenter.vitro.com`, `sipcenter.boardfarm.com`, and `voicemail`.
+4. **`sipcenter`** starts Kamailio (with dialog, pua_rpc, msilo modules) and RTPEngine. It listens on `172.25.1.5` for SIP and on the JSONRPC Unix socket for admin operations. The container's own resolver is pointed at `172.25.1.2` so that `voicemail@sipcenter.vitro.com` registrations resolve correctly.
+5. **`voicemail`** starts Asterisk's `app_voicemail` and registers as `voicemail@sipcenter.vitro.com` against `sipcenter` over the test bridge.
+6. **`phone1`/`phone2`/`phone3`** start with pjsua but do not register at boot — vitro's UC-SIP background steps drive registration per scenario.
+7. **Vitro** parses `inventory.json` + `environment.json`, instantiates the SIP devices, and runs each plugin's `vitro_device_boot`/`vitro_device_configure` hooks. Per-scenario `validate_use_case_phone_requirements` (UC-SIP-01) or `at_least_two_phones_registered` (UC-SIP-02/03) configures and registers exactly the phones the feature file requires, then tears them down (`phone_kill`) afterwards.
 
 ---
 
@@ -326,7 +326,7 @@ Per-device defaults plus the SLA budget for call-flow steps. The phone `number` 
 
 ### Service IP Quick Reference (simulated network)
 
-| Service | IP (simulated) | Ports | Palco device |
+| Service | IP (simulated) | Ports | Vitro device |
 | :--- | :--- | :--- | :--- |
 | sipcenter (Kamailio + RTPEngine) | `172.25.1.5` | 5060/UDP (SIP), JSONRPC unix-socket | `sipcenter` |
 | sip-dns (dnsmasq) | `172.25.1.2` | 53/UDP (DNS) | — (infra) |
@@ -339,11 +339,11 @@ Per-device defaults plus the SLA budget for call-flow steps. The phone `number` 
 
 ## 8. Verification Commands
 
-All commands assume the testbed is running under project name `palco-bdd-sip`. Run from the example root.
+All commands assume the testbed is running under project name `vitro-bdd-sip`. Run from the example root.
 
 ```bash
 # Verify all containers are running
-docker compose -p palco-bdd-sip -f raikou/docker-compose-sip.yaml ps
+docker compose -p vitro-bdd-sip -f raikou/docker-compose-sip.yaml ps
 
 # Check OVS bridge topology — expect 2 bridges (mgmt + sip-segment)
 docker exec orchestrator ovs-vsctl show
@@ -354,7 +354,7 @@ docker exec phone1    ip addr show eth-sip
 docker exec phone1    ping -c 3 172.25.1.5             # sipcenter
 
 # Verify DNS resolution over the test bridge
-docker exec sipcenter getent hosts sipcenter.palco.com
+docker exec sipcenter getent hosts sipcenter.vitro.com
 docker exec phone1    getent hosts sipcenter.boardfarm.com
 
 # Verify Kamailio is up

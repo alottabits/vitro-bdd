@@ -9,9 +9,9 @@
 # to DNS-backed resolv.conf. The voicemail image below is pinned to v1.0.2
 # — older pins (v1.0.1) continue to work in DNS-less testbeds.
 #
-# Usage: docker compose -p palco-bdd-sip -f docker-compose-sip.yaml up -d
+# Usage: docker compose -p vitro-bdd-sip -f docker-compose-sip.yaml up -d
 
-name: palco-bdd-sip
+name: vitro-bdd-sip
 ---
 services:
 
@@ -64,7 +64,7 @@ services:
         environment:
             - SIP_PROXY_IPV4=172.25.1.5
             - SIP_PROXY_IPV6=2001:dead:beef:2::5
-            - SIP_DOMAIN=sipcenter.palco.com
+            - SIP_DOMAIN=sipcenter.vitro.com
             - VOICEMAIL_USER=voicemail
             - VOICEMAIL_PASSWORD=vmsecret
             - DNS_IPv4=172.25.1.2

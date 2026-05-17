@@ -13,7 +13,7 @@ inside pjsua's interactive session (prompt ``>>>``) from
 
 The device exposes ``.number`` (phone number) and ``.phone_started``
 (bool lifecycle flag) as top-level attributes. ``device_name`` is
-inherited from ``PalcoDevice`` and used by step definitions for
+inherited from ``VitroDevice`` and used by step definitions for
 log / assertion messages.
 """
 
@@ -27,9 +27,9 @@ from contextlib import suppress
 from ipaddress import IPv4Address
 
 import pexpect
-from palco import hookimpl
-from palco.devices.base_devices.palco_device import PalcoDevice
-from palco.libraries.palco_pexpect import PalcoPexpect
+from vitro import hookimpl
+from vitro.devices.base_devices.vitro_device import VitroDevice
+from vitro.libraries.vitro_pexpect import VitroPexpect
 
 from . import _linux_iface as _iface
 from ._connect import close_console, open_console
@@ -83,14 +83,14 @@ _MWI_NOTIFY_RE = re.compile(
 _OFFLINE_MESSAGE_RE = re.compile(r"MESSAGE\s+sip:[^\s]+\s+SIP/2\.0", re.IGNORECASE)
 
 
-class PjsuaPhone(PalcoDevice):
+class PjsuaPhone(VitroDevice):
     """pjsua SIP phone device driver."""
 
     device_type = "linux_sip_phone"
 
     def __init__(self, config: dict, cmdline_args: Namespace) -> None:
         super().__init__(config, cmdline_args)
-        self._console: PalcoPexpect | None = None
+        self._console: VitroPexpect | None = None
         self.number: str = config.get("number", "")
         self.sipserver_registrar_host: str | None = config.get(
             "sipserver_registrar_host"
@@ -100,7 +100,7 @@ class PjsuaPhone(PalcoDevice):
         self._sipserver_fqdn: str = "sipcenter.boardfarm.com"
         self.sip_phone = self._SipPhoneImpl(self)
         # SipPhoneDevice archetype additionally requires ip_interface and
-        # dhcp_client capability namespaces. Wrapped here over LinuxDevice's
+        # dhcp_client capability namespaces. Wrapped here over the substrate's
         # native methods so the driver structurally satisfies SipPhoneDevice
         # for testbeds where the phone receives its IP via DHCP (the current
         # sip-telephony testbed uses static IPs, but other deployments rely
@@ -110,12 +110,12 @@ class PjsuaPhone(PalcoDevice):
 
     # Lifecycle
     @hookimpl
-    def palco_device_boot(self, config, cmdline_args, device_manager) -> None:
+    def vitro_device_boot(self, config, cmdline_args, device_manager) -> None:
         self._console = open_console(self._config, self._cmdline_args, name=self.device_name)
         logger.info("%s booted", self.device_name)
 
     @hookimpl
-    def palco_device_configure(self, config, cmdline_args, device_manager) -> None:
+    def vitro_device_configure(self, config, cmdline_args, device_manager) -> None:
         # Configuration (phone_config) happens in the Background step once the
         # SIP server address is known. Nothing to do here.
         logger.info(
@@ -141,10 +141,10 @@ class PjsuaPhone(PalcoDevice):
             raise RuntimeError(msg)
         return self._console.execute_command(cmd, timeout=timeout)
 
-    def get_interactive_consoles(self) -> dict[str, PalcoPexpect]:
+    def get_interactive_consoles(self) -> dict[str, VitroPexpect]:
         return {"console": self._console} if self._console else {}
 
-    def _require_console(self) -> PalcoPexpect:
+    def _require_console(self) -> VitroPexpect:
         if self._console is None:
             msg = f"{self.device_name}: not connected"
             raise RuntimeError(msg)
@@ -546,7 +546,7 @@ class PjsuaPhone(PalcoDevice):
         def merge_two_calls(self) -> None:
             """Raise NotImplementedError — pjsua cannot host conferences.
 
-            pjsua's UA mode lacks a native conference bridge; palco's test
+            pjsua's UA mode lacks a native conference bridge; vitro's test
             PBX architecture expects **kamailio** to host conference
             bridges (see ``KamailioSipServer`` / conference feature codes
             on the server side).  This method is concretely defined (so
@@ -737,13 +737,13 @@ class PjsuaPhone(PalcoDevice):
     # --------------------------------------------------------------------- #
     # IpInterface capability — required by the SipPhoneDevice archetype.
     #
-    # Most methods delegate directly to LinuxDevice's native implementations.
+    # Most methods delegate directly to the substrate's native implementations.
     # Three methods (get_interface_mtu_size, enable_ipv6, disable_ipv6) are
-    # not on LinuxDevice and are implemented here via direct shell-out.
+    # implemented here via direct shell-out.
     # --------------------------------------------------------------------- #
 
     class _IpInterfaceImpl:
-        """Concrete IpInterface capability over LinuxDevice's native methods."""
+        """Concrete IpInterface capability over the substrate's native methods."""
 
         def __init__(self, device: "PjsuaPhone") -> None:
             self._device = device
@@ -796,11 +796,11 @@ class PjsuaPhone(PalcoDevice):
 
     # --------------------------------------------------------------------- #
     # DhcpClient capability — required by the SipPhoneDevice archetype.
-    # All methods delegate to LinuxDevice's native implementations.
+    # All methods delegate to the substrate's native implementations.
     # --------------------------------------------------------------------- #
 
     class _DhcpClientImpl:
-        """Concrete DhcpClient capability over LinuxDevice's native methods."""
+        """Concrete DhcpClient capability over the substrate's native methods."""
 
         def __init__(self, device: "PjsuaPhone") -> None:
             self._device = device
