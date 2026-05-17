@@ -219,3 +219,6 @@ examples/*/raikou/logs/
 
 # Testbed CA artifacts (regenerated via generate-certs.sh)
 examples/*/raikou/testbed-ca/pki/
+
+# Generated DNS zone files (regenerated via render-zone.sh)
+examples/*/raikou/zone/
