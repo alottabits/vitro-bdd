@@ -17,7 +17,7 @@ _DEFAULT_SHELL_PROMPT = r"[\w\-]+@[\w\-]+:[\w\-/~]+[#$]\s*"
 
 
 def _normalize_prompt(value: object) -> list[str]:
-    """Coerce config["shell_prompt"] into a list of regexes (LinuxDevice's rule)."""
+    """Coerce config["shell_prompt"] into a list of regexes."""
     if isinstance(value, str):
         return [value]
     if isinstance(value, list):

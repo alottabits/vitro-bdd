@@ -439,12 +439,12 @@ class LinuxTrafficController(VitroDevice):
 
     # ------------------------------------------------------------------
     # IpInterface capability — required by TrafficControllerDevice archetype.
-    # Delegates to LinuxDevice's native methods. Three methods not on
-    # LinuxDevice (mtu, enable/disable_ipv6) shell out directly.
+    # Delegates to the substrate's native methods. Three methods
+    # (mtu, enable/disable_ipv6) shell out directly.
     # ------------------------------------------------------------------
 
     class _IpInterfaceImpl:
-        """IpInterface capability over LinuxDevice's native methods."""
+        """IpInterface capability over the substrate's native methods."""
 
         def __init__(self, device: "LinuxTrafficController") -> None:
             self._device = device

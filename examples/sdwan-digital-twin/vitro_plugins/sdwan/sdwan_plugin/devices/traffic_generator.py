@@ -444,7 +444,7 @@ class IperfTrafficGenerator(VitroDevice):
     # ------------------------------------------------------------------
 
     class _IpInterfaceImpl:
-        """IpInterface capability over LinuxDevice's native methods."""
+        """IpInterface capability over the substrate's native methods."""
 
         def __init__(self, device: "IperfTrafficGenerator") -> None:
             self._device = device

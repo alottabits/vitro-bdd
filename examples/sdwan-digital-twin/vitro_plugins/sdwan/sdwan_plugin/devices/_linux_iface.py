@@ -5,7 +5,7 @@ first positional argument. Drivers re-expose these as instance methods
 (thin pass-throughs) so their nested IpInterface template implementations
 keep working without changes.
 
-Method names mirror what the previous LinuxDevice base provided.
+Method names mirror the standard Linux ip / dhclient command surface.
 """
 
 from __future__ import annotations

@@ -40,7 +40,7 @@ _RETRY_BACKOFF_S = 5
 class LinuxStreamingServer(VitroDevice):
     """Streaming-origin device backed by an nginx container fronting MinIO.
 
-    Config keys (in addition to the standard LinuxDevice SSH keys):
+    Config keys (in addition to the standard SSH connection keys):
         video_id: Default asset identifier seeded during configure.
                   Defaults to ``"default"`` if absent.
     """

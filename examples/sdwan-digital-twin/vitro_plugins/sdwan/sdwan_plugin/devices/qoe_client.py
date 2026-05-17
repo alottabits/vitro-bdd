@@ -1049,7 +1049,7 @@ class PlaywrightQoeClient(VitroDevice):
     # ------------------------------------------------------------------
 
     class _IpInterfaceImpl:
-        """IpInterface capability over LinuxDevice's native methods."""
+        """IpInterface capability over the substrate's native methods."""
 
         def __init__(self, device: "PlaywrightQoeClient") -> None:
             self._device = device
@@ -1105,7 +1105,7 @@ class PlaywrightQoeClient(VitroDevice):
     # ------------------------------------------------------------------
 
     class _DhcpClientImpl:
-        """DhcpClient capability over LinuxDevice's native methods."""
+        """DhcpClient capability over the substrate's native methods."""
 
         def __init__(self, device: "PlaywrightQoeClient") -> None:
             self._device = device

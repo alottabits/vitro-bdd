@@ -100,7 +100,7 @@ class LinuxSdwanRouter(VitroDevice):
         self.nat = self._NatImpl(self)
         self.conntrack = self._ConntrackImpl(self)
         # SdwanRouterDevice archetype additionally requires ip_interface and
-        # pcap capability namespaces. Wrapped over LinuxDevice's native
+        # pcap capability namespaces. Wrapped over the substrate's native
         # methods so the driver structurally satisfies SdwanRouterDevice.
         self.ip_interface = self._IpInterfaceImpl(self)
         self.pcap = self._PcapCaptureImpl(self)
@@ -1672,12 +1672,12 @@ class LinuxSdwanRouter(VitroDevice):
 
     # ------------------------------------------------------------------
     # IpInterface capability — required by SdwanRouterDevice archetype.
-    # Delegates to LinuxDevice's native methods. Three methods not on
-    # LinuxDevice (mtu, enable/disable_ipv6) shell out directly.
+    # Delegates to the substrate's native methods. Three methods
+    # (mtu, enable/disable_ipv6) shell out directly.
     # ------------------------------------------------------------------
 
     class _IpInterfaceImpl:
-        """IpInterface capability over LinuxDevice's native methods."""
+        """IpInterface capability over the substrate's native methods."""
 
         def __init__(self, device: "LinuxSdwanRouter") -> None:
             self._device = device
@@ -1733,7 +1733,7 @@ class LinuxSdwanRouter(VitroDevice):
     # ------------------------------------------------------------------
 
     class _PcapCaptureImpl:
-        """PcapCapture capability over LinuxDevice's native methods."""
+        """PcapCapture capability over the substrate's native methods."""
 
         def __init__(self, device: "LinuxSdwanRouter") -> None:
             self._device = device
