@@ -89,8 +89,10 @@ def test_vitro_device_boot_succeeds_when_uptime_reached(
             "{ now: Wed Apr 22 10:00:00 2026 uptime: [0d 0h 0m 5s] }",
         ]
     )
-    srv._connect = MagicMock()
-    with patch("time.sleep"):
+    with (
+        patch("sip_plugin.devices.kamailio_sip_server.open_console"),
+        patch("time.sleep"),
+    ):
         srv.vitro_device_boot(device_config, cmdline_args, device_manager=None)
     # At least two probe calls — we do NOT invoke killall / direct kamailio.
     calls = [c.args[0] for c in srv.execute_command.call_args_list]
@@ -102,10 +104,13 @@ def test_vitro_device_boot_succeeds_when_uptime_reached(
 def test_vitro_device_boot_timeout_raises(srv, device_config, cmdline_args):
     """Boot raises RuntimeError if kamcmd never responds within 60s."""
     srv.execute_command = MagicMock(return_value="ERROR: can't connect\n")
-    srv._connect = MagicMock()
     # Fake monotonic clock: start at 0, then jump past the 60s deadline.
     times = iter([0.0, 10.0, 70.0])
-    with patch("time.sleep"), patch("time.monotonic", side_effect=lambda: next(times)):
+    with (
+        patch("sip_plugin.devices.kamailio_sip_server.open_console"),
+        patch("time.sleep"),
+        patch("time.monotonic", side_effect=lambda: next(times)),
+    ):
         with pytest.raises(RuntimeError, match="did not become responsive"):
             srv.vitro_device_boot(device_config, cmdline_args, device_manager=None)
 
@@ -291,19 +296,24 @@ def _extract_jsonrpc_payload(execute_command_mock):
     import re
 
     cmd = execute_command_mock.call_args.args[0]
-    assert "curl" in cmd and "http://127.0.0.1:8080/" in cmd
+    assert "curl" in cmd and "http://172.25.1.5:8080/" in cmd
     m = re.search(r"-d '(\{.*\})'", cmd, re.DOTALL)
     assert m, f"no JSON body found in curl command: {cmd}"
     return json.loads(m.group(1))
 
 
 def test_set_mwi_status_posts_pua_publish(srv):
-    """set_mwi_status() issues a JSONRPC pua.publish via docker-exec curl."""
+    """set_mwi_status() issues a JSONRPC pua.publish via docker-exec curl.
+
+    The presentity_uri is keyed by the sipcenter IP (not the FQDN) so it
+    matches what pjsua subscribers see — see set_mwi_status() comment in
+    kamailio_sip_server.py.
+    """
     srv.execute_command = MagicMock(return_value="")
     srv.sip_server.set_mwi_status("1000", waiting=True)
     payload = _extract_jsonrpc_payload(srv.execute_command)
     assert payload["method"] == "pua.publish"
-    assert payload["params"][0] == "sip:1000@sipcenter.vitro.com"
+    assert payload["params"][0] == "sip:1000@172.25.1.5"
     assert payload["params"][2] == "message-summary"
     assert "Messages-Waiting: yes" in payload["params"][-1]
 
