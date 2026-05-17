@@ -1,9 +1,7 @@
-# SD-WAN Digital Twin (Palco Example)
+# SD-WAN Digital Twin (Vitro Example)
 
 Automated testing of SD-WAN / WAN Edge appliances using a fully containerized
 "digital twin" testbed. A Linux Router with FRR + StrongSwan acts as the DUT.
-
-Ported from boardfarm-bdd to demonstrate palco as a standalone test framework.
 
 ## Quick Start
 
@@ -12,24 +10,27 @@ Ported from boardfarm-bdd to demonstrate palco as a standalone test framework.
 uv venv --python 3.12 --seed .venv-3.12
 source .venv-3.12/bin/activate
 
-# 2. Install palco, pytest-palco, and the SDWAN plugin
-#    Adjust paths to your local palco and pytest-palco repos
-uv pip install -e /path/to/palco
-uv pip install -e /path/to/pytest-palco
-uv pip install -e palco_plugins/sdwan/
-uv pip install pytest-bdd
+# 2. Install vitro core (from PyPI), the test-side packages (local
+#    editable), the SD-WAN plugin, and pytest-bdd.
+uv pip install vitro
+uv pip install -e /path/to/testprotocols/packages/testprotocols
+uv pip install -e /path/to/testprotocols/packages/testoperations
+uv pip install -e /path/to/pytest-palco   # branch: vitro (provides pytest-vitro)
+uv pip install -e vitro_plugins/sdwan/
+uv pip install "pytest-bdd>=8.1" pytest httpx playwright
+.venv-3.12/bin/playwright install chromium
 
-# 3. Generate testbed CA certificates (one-time)
+# 3. Generate the testbed CA (one-time)
 (cd raikou/testbed-ca && ./generate-certs.sh)
 
-# 4. Start the testbed
-docker compose -f raikou/docker-compose-sdwan.yaml up -d
+# 4. Start the docker-compose testbed
+docker compose -p vitro-bdd-sdwan -f raikou/docker-compose-sdwan.yaml up -d
 
-# 5. Run tests
+# 5. Run BDD scenarios
 pytest test_suites/pytest_fw/ \
     --board-name sdwan-digital-twin \
-    --inventory-config palco_config/inventory.json \
-    --env-config palco_config/environment.json
+    --inventory-config vitro_config/inventory.json \
+    --env-config vitro_config/environment.json
 ```
 
 ## Five-Layer Architecture
@@ -39,8 +40,8 @@ pytest test_suites/pytest_fw/ \
 | L0 — System Use Cases | `test_suites/system_use_cases/` |
 | L1 — Gherkin Features | `test_suites/pytest_fw/features/` |
 | L2 — Step Definitions | `test_suites/pytest_fw/step_defs/` |
-| L3 — Operations | `palco_plugins/sdwan/sdwan_plugin/operations/` |
-| L4 — Templates + Devices | `palco_plugins/sdwan/sdwan_plugin/templates/` and `devices/` |
+| L3 — Operations | `vitro_plugins/sdwan/sdwan_plugin/operations/` |
+| L4 — Templates + Devices | `vitro_plugins/sdwan/sdwan_plugin/templates/` and `devices/` |
 
 ## Use Cases
 

@@ -1,7 +1,7 @@
 # SDWAN Digital Twin — Testbed Configuration
 
-**Status:** Deployed — palco-bdd port of the boardfarm-bdd SDWAN digital twin
-**Related:** [`../README.md`](../README.md) · [`../../../docs/architecture/palco-five-layer-model.md`](../../../docs/architecture/palco-five-layer-model.md)
+**Status:** Deployed — vitro-bdd port of the boardfarm-bdd SDWAN digital twin
+**Related:** [`../README.md`](../README.md) · [`../../../docs/architecture/vitro-five-layer-model.md`](../../../docs/architecture/vitro-five-layer-model.md)
 
 ---
 
@@ -11,23 +11,23 @@ The SDWAN testbed uses **dedicated configuration files** so it can coexist with 
 
 | Purpose | File | Location |
 | :--- | :--- | :--- |
-| **Palco inventory** | `inventory.json` | `palco_config/inventory.json` |
-| **Palco environment** | `environment.json` | `palco_config/environment.json` |
+| **Vitro inventory** | `inventory.json` | `vitro_config/inventory.json` |
+| **Vitro environment** | `environment.json` | `vitro_config/environment.json` |
 | **Docker Compose** | `docker-compose-sdwan.yaml` | `raikou/docker-compose-sdwan.yaml` |
 | **Raikou OVS topology** | `config_sdwan.json` | `raikou/config_sdwan.json` |
 
-**Docker project name:** `palco-bdd-sdwan` (set via `name:` in `docker-compose-sdwan.yaml` or `-p palco-bdd-sdwan`).
+**Docker project name:** `vitro-bdd-sdwan` (set via `name:` in `docker-compose-sdwan.yaml` or `-p vitro-bdd-sdwan`).
 
 **CLI usage:**
 ```bash
 # Bring the SDWAN testbed up
-docker compose -p palco-bdd-sdwan -f raikou/docker-compose-sdwan.yaml up -d
+docker compose -p vitro-bdd-sdwan -f raikou/docker-compose-sdwan.yaml up -d
 
 # Run pytest-bdd scenarios (from the example root, with the project venv activated)
 pytest test_suites/pytest_fw/ \
     --board-name sdwan-digital-twin \
-    --inventory-config palco_config/inventory.json \
-    --env-config palco_config/environment.json
+    --inventory-config vitro_config/inventory.json \
+    --env-config vitro_config/environment.json
 ```
 
 ---
@@ -36,7 +36,7 @@ pytest test_suites/pytest_fw/ \
 
 The SDWAN testbed is a fully Dockerised, Raikou-orchestrated environment that simulates a WAN Edge Appliance deployment with two independent WAN paths and a set of north-side application services. It operates on two distinct network layers:
 
-- **OVS Management Bridge** (`192.168.55.0/24`): SSH access from the host to most containers. The DUT (`linux-sdwan-router`) has no management interface — palco accesses it via `docker exec` (`connection_type: local_cmd`).
+- **OVS Management Bridge** (`192.168.55.0/24`): SSH access from the host to most containers. The DUT (`linux-sdwan-router`) has no management interface — vitro accesses it via `docker exec` (`connection_type: local_cmd`).
 - **Simulated Network** (seven OVS bridges): The functional testbed topology created by Raikou using Open vSwitch. This is the network through which test traffic actually flows.
 
 The Raikou orchestrator container reads `raikou/config_sdwan.json`, which declares the OVS bridge topology and the interface assignments for each container. Docker Compose (`raikou/docker-compose-sdwan.yaml`) starts the containers; Raikou then wires them together via OVS.
@@ -47,15 +47,15 @@ The Raikou orchestrator container reads `raikou/config_sdwan.json`, which declar
 
 ### 1.1 Component Overview
 
-| Component | Palco Role | Container Name | Description |
+| Component | Vitro Role | Container Name | Description |
 | :--- | :--- | :--- | :--- |
 | **Linux SD-WAN Router** | DUT (`linux_sdwan_router`) | `linux-sdwan-router` | Device Under Test. FRR + Policy-Based Routing + StrongSwan + SLA probe. Dual WAN. Accessed via `docker exec`. |
 | **WAN1 Traffic Controller** | Impairment (`linux_traffic_controller`) | `wan1-tc` | Pure `tc netem` impairment emulator on the MPLS/Fiber path. North-side on `north-wan1`. |
 | **WAN2 Traffic Controller** | Impairment (`linux_traffic_controller`) | `wan2-tc` | Pure `tc netem` impairment emulator on the Internet/Cable path. North-side on `north-wan2`. |
-| **App-Router** | Infrastructure | `app-router` | CONNMARK policy router. Connects per-WAN north-side networks to the shared app-services network. Ensures symmetric return routing — replies leave via the same WAN that ingressed. Not a palco device. |
+| **App-Router** | Infrastructure | `app-router` | CONNMARK policy router. Connects per-WAN north-side networks to the shared app-services network. Ensures symmetric return routing — replies leave via the same WAN that ingressed. Not a vitro device. |
 | **LAN Client** | Client (`playwright_qoe_client`) | `lan-qoe-client` | Playwright-based QoE measurement container (productivity HTTP/HTTPS, streaming HLS, conferencing WebRTC). |
 | **Productivity Server** | Server (north-side) | `productivity-server` | Nginx Mock SaaS (HTTP :8080, HTTPS :443). Separate from `streaming-server` to enable independent L7 path steering. |
-| **Streaming Server** | Server (north-side, `linux_streaming_server`) | `streaming-server` | Nginx HLS streaming edge (proxies to MinIO via the `content-internal` bridge). Palco device — registers `ensure_content_available()` for idempotent content ingest. |
+| **Streaming Server** | Server (north-side, `linux_streaming_server`) | `streaming-server` | Nginx HLS streaming edge (proxies to MinIO via the `content-internal` bridge). Vitro device — registers `ensure_content_available()` for idempotent content ingest. |
 | **MinIO Content Store** | Infrastructure | `minio` | S3-compatible object store. Holds HLS manifests and `.ts` segments. Connected to `content-internal` only — invisible to test traffic. |
 | **Conferencing Server** | Server (north-side) | `conf-server` | `pion`-based WebRTC echo server (WSS :8443) for conferencing QoE measurement. |
 | **IPsec Hub** | Infrastructure | `ipsec-hub` | StrongSwan IKEv2 responder peer for the DUT's site-to-site VPN tunnel. |
@@ -83,9 +83,9 @@ The Raikou orchestrator container reads `raikou/config_sdwan.json`, which declar
 
 ### 2.1 OVS Management Bridge
 
-All containers use `network_mode: none`. Palco accesses them via the OVS `mgmt` bridge — no Docker port mappings.
+All containers use `network_mode: none`. Vitro accesses them via the OVS `mgmt` bridge — no Docker port mappings.
 
-> **Device access:** The `linux-sdwan-router` (DUT) has **no** management bridge interface. All its interfaces come from Raikou OVS. Palco accesses it via `docker exec` (`connection_type: local_cmd`). This prevents management-network traffic from influencing device forwarding decisions.
+> **Device access:** The `linux-sdwan-router` (DUT) has **no** management bridge interface. All its interfaces come from Raikou OVS. Vitro accesses it via `docker exec` (`connection_type: local_cmd`). This prevents management-network traffic from influencing device forwarding decisions.
 
 ![OVS Management Bridge — SDWAN](sdwan-management-bridge.svg)
 
@@ -303,11 +303,11 @@ The Fluent Bit configuration is mounted from `raikou/components/log-collector/`.
 
 ---
 
-## 6. Palco Integration
+## 6. Vitro Integration
 
-### 6.1 Inventory (`palco_config/inventory.json`)
+### 6.1 Inventory (`vitro_config/inventory.json`)
 
-Inventory holds device identity and connection details. The DUT uses `local_cmd` (`docker exec`) for access; all other testbed-managed devices use `authenticated_ssh`. Infrastructure-only containers (`app-router`, `ipsec-hub`, `minio`, `log-collector`, `orchestrator`) are not palco devices and do not appear here.
+Inventory holds device identity and connection details. The DUT uses `local_cmd` (`docker exec`) for access; all other testbed-managed devices use `authenticated_ssh`. Infrastructure-only containers (`app-router`, `ipsec-hub`, `minio`, `log-collector`, `orchestrator`) are not vitro devices and do not appear here.
 
 ```json
 {
@@ -334,7 +334,7 @@ Inventory holds device identity and connection details. The DUT uses `local_cmd`
 }
 ```
 
-### 6.2 Environment (`palco_config/environment.json`)
+### 6.2 Environment (`vitro_config/environment.json`)
 
 The environment config defines per-device defaults and named impairment presets (used by step defs via `palco_operations.netem_controller.apply_preset`). Excerpt:
 
@@ -364,7 +364,7 @@ The environment config defines per-device defaults and named impairment presets 
 
 ### 6.3 Startup Sequence
 
-1. **`docker compose -p palco-bdd-sdwan -f raikou/docker-compose-sdwan.yaml up -d`** — starts all containers. The `orchestrator` starts last (`depends_on:` covers every test-traffic container).
+1. **`docker compose -p vitro-bdd-sdwan -f raikou/docker-compose-sdwan.yaml up -d`** — starts all containers. The `orchestrator` starts last (`depends_on:` covers every test-traffic container).
 2. **Raikou** reads `config_sdwan.json`, creates the OVS bridges, and injects veth pairs into each container with the configured IPs and interface names.
 3. **Device boot** — `linux-sdwan-router` (`restart: always`) gates its init on `operstate=up` for every Raikou-injected interface (`eth-lan`, `eth-wan1`, `eth-wan2`) before starting FRR; otherwise the SLA-probe daemon fails. StrongSwan starts automatically when IKEv2 certificates are mounted.
 4. **App-router init** — enables IP forwarding, creates `wan1`/`wan2` routing tables, installs CONNMARK rules for ingress WAN tagging, and adds `ip rule fwmark` entries for symmetric return.
@@ -372,7 +372,7 @@ The environment config defines per-device defaults and named impairment presets 
 6. **IPsec hub** — StrongSwan starts as IKEv2 responder, awaiting tunnel initiation from the DUT.
 7. **Traffic generators** — `lan-traffic-gen` and `north-traffic-gen` add static routes for remote testbed subnets via their OVS gateway, start the iPerf3 server pool (5201–5210), and launch SSHD.
 8. **Content ingest** — `LinuxStreamingServer.palco_device_configure` invokes the in-image script `/root/scripts/ensure_streaming_content.sh`, which generates synthetic HLS content with FFmpeg and uploads to MinIO via `mc cp`. Idempotent — warm path returns in ~1–2 s.
-9. **Palco** parses `inventory.json` + `environment.json`, instantiates devices with merged config, runs each plugin's `palco_device_boot`/`palco_device_configure` hooks, and the testbed is ready for scenarios.
+9. **Vitro** parses `inventory.json` + `environment.json`, instantiates devices with merged config, runs each plugin's `palco_device_boot`/`palco_device_configure` hooks, and the testbed is ready for scenarios.
 
 ---
 
@@ -391,7 +391,7 @@ The environment config defines per-device defaults and named impairment presets 
 
 ### Service IP Quick Reference (simulated network)
 
-| Service | IP | Ports | Palco Device |
+| Service | IP | Ports | Vitro Device |
 | :--- | :--- | :--- | :--- |
 | DUT LAN gateway | `192.168.10.1` | — | `sdwan_appliance` |
 | DUT WAN1 / WAN2 | `10.10.1.1` / `10.10.2.1` | — | `sdwan_appliance` |
@@ -411,11 +411,11 @@ The environment config defines per-device defaults and named impairment presets 
 
 ## 8. Verification Commands
 
-All commands assume the testbed is running under project name `palco-bdd-sdwan`. Run from the example root.
+All commands assume the testbed is running under project name `vitro-bdd-sdwan`. Run from the example root.
 
 ```bash
 # Verify all containers are running
-docker compose -p palco-bdd-sdwan -f raikou/docker-compose-sdwan.yaml ps
+docker compose -p vitro-bdd-sdwan -f raikou/docker-compose-sdwan.yaml ps
 
 # Check OVS bridge topology — expect 8 bridges (mgmt + 7 simulated)
 docker exec orchestrator ovs-vsctl show
