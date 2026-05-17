@@ -305,9 +305,21 @@ def _extract_jsonrpc_payload(execute_command_mock):
 def test_set_mwi_status_posts_pua_publish(srv):
     """set_mwi_status() issues a JSONRPC pua.publish via docker-exec curl.
 
-    The presentity_uri is keyed by the sipcenter IP (not the FQDN) so it
-    matches what pjsua subscribers see — see set_mwi_status() comment in
-    kamailio_sip_server.py.
+    The presentity_uri is keyed by the sipcenter IP (not the FQDN). This is
+    intentional and verified empirically: pjsua phones in this testbed are
+    started with ``--id sip:<num>@<sipcenter-ipv4>`` (the phones don't have
+    FQDNs of their own), and pjsua's MWI subscription uses that same
+    IP-form URI as the SUBSCRIBE Request-URI::
+
+        SUBSCRIBE sip:2000@172.25.1.5 SIP/2.0
+        Event: message-summary
+
+    Kamailio stores the active_watchers row under that exact URI. For
+    pua.publish to fire a NOTIFY back to phone2, set_mwi_status must
+    publish under the same key. (notify_presence/subscribe_to_user use
+    FQDN-form because they operate on the presentity table via a
+    server-initiated flow that never crosses the wire — different table,
+    different keying convention.)
     """
     srv.execute_command = MagicMock(return_value="")
     srv.sip_server.set_mwi_status("1000", waiting=True)
