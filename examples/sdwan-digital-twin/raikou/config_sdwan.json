@@ -1,0 +1,200 @@
+{
+    "_comment": "Raikou OVS topology. Containers connect via OVS bridges, NOT Docker networks. Test traffic flows through these bridges. See docs/SDWAN_Testbed_Configuration.md",
+    "bridge": {
+        "mgmt": {
+            "iprange": "192.168.55.0/24",
+            "ipaddress": "192.168.55.1/24"
+        },
+        "lan-segment": {},
+        "dut-wan1": {},
+        "dut-wan2": {},
+        "north-wan1": {},
+        "north-wan2": {},
+        "north-segment": {},
+        "content-internal": {}
+    },
+    "container": {
+        "linux-sdwan-router": [
+            {
+                "bridge": "lan-segment",
+                "iface": "eth-lan",
+                "ipaddress": "192.168.10.1/24"
+            },
+            {
+                "bridge": "dut-wan1",
+                "iface": "eth-wan1",
+                "ipaddress": "10.10.1.1/30"
+            },
+            {
+                "bridge": "dut-wan2",
+                "iface": "eth-wan2",
+                "ipaddress": "10.10.2.1/30"
+            }
+        ],
+        "wan1-tc": [
+            {
+                "bridge": "mgmt",
+                "iface": "eth0",
+                "ipaddress": "192.168.55.20/24"
+            },
+            {
+                "bridge": "dut-wan1",
+                "iface": "eth-dut",
+                "ipaddress": "10.10.1.2/30"
+            },
+            {
+                "bridge": "north-wan1",
+                "iface": "eth-north",
+                "ipaddress": "172.16.1.1/24"
+            }
+        ],
+        "wan2-tc": [
+            {
+                "bridge": "mgmt",
+                "iface": "eth0",
+                "ipaddress": "192.168.55.21/24"
+            },
+            {
+                "bridge": "dut-wan2",
+                "iface": "eth-dut",
+                "ipaddress": "10.10.2.2/30"
+            },
+            {
+                "bridge": "north-wan2",
+                "iface": "eth-north",
+                "ipaddress": "172.16.2.1/24"
+            }
+        ],
+        "app-router": [
+            {
+                "bridge": "mgmt",
+                "iface": "eth0",
+                "ipaddress": "192.168.55.22/24"
+            },
+            {
+                "bridge": "north-wan1",
+                "iface": "eth-wan1",
+                "ipaddress": "172.16.1.254/24"
+            },
+            {
+                "bridge": "north-wan2",
+                "iface": "eth-wan2",
+                "ipaddress": "172.16.2.254/24"
+            },
+            {
+                "bridge": "north-segment",
+                "iface": "eth-south",
+                "ipaddress": "172.16.0.254/24"
+            }
+        ],
+        "lan-qoe-client": [
+            {
+                "bridge": "mgmt",
+                "iface": "eth0",
+                "ipaddress": "192.168.55.8/24"
+            },
+            {
+                "bridge": "lan-segment",
+                "iface": "eth1",
+                "ipaddress": "192.168.10.10/24",
+                "gateway": "192.168.10.1"
+            }
+        ],
+        "lan-traffic-gen": [
+            {
+                "bridge": "mgmt",
+                "iface": "eth0",
+                "ipaddress": "192.168.55.24/24"
+            },
+            {
+                "bridge": "lan-segment",
+                "iface": "eth1",
+                "ipaddress": "192.168.10.20/24",
+                "gateway": "192.168.10.1"
+            }
+        ],
+        "north-traffic-gen": [
+            {
+                "bridge": "mgmt",
+                "iface": "eth0",
+                "ipaddress": "192.168.55.25/24"
+            },
+            {
+                "bridge": "north-segment",
+                "iface": "eth1",
+                "ipaddress": "172.16.0.25/24",
+                "gateway": "172.16.0.254"
+            }
+        ],
+        "productivity-server": [
+            {
+                "bridge": "mgmt",
+                "iface": "eth0",
+                "ipaddress": "192.168.55.26/24"
+            },
+            {
+                "bridge": "north-segment",
+                "iface": "eth1",
+                "ipaddress": "172.16.0.10/24",
+                "gateway": "172.16.0.254"
+            }
+        ],
+        "streaming-server": [
+            {
+                "bridge": "mgmt",
+                "iface": "eth0",
+                "ipaddress": "192.168.55.27/24"
+            },
+            {
+                "bridge": "north-segment",
+                "iface": "eth1",
+                "ipaddress": "172.16.0.11/24",
+                "gateway": "172.16.0.254"
+            },
+            {
+                "bridge": "content-internal",
+                "iface": "eth2",
+                "ipaddress": "10.100.0.1/30"
+            }
+        ],
+        "conf-server": [
+            {
+                "bridge": "mgmt",
+                "iface": "eth0",
+                "ipaddress": "192.168.55.28/24"
+            },
+            {
+                "bridge": "north-segment",
+                "iface": "eth1",
+                "ipaddress": "172.16.0.12/24",
+                "gateway": "172.16.0.254"
+            }
+        ],
+        "ipsec-hub": [
+            {
+                "bridge": "mgmt",
+                "iface": "eth0",
+                "ipaddress": "192.168.55.29/24"
+            },
+            {
+                "bridge": "north-segment",
+                "iface": "eth1",
+                "ipaddress": "172.16.0.20/24",
+                "gateway": "172.16.0.254"
+            }
+        ],
+        "minio": [
+            {
+                "bridge": "mgmt",
+                "iface": "eth0",
+                "ipaddress": "192.168.55.30/24"
+            },
+            {
+                "bridge": "content-internal",
+                "iface": "eth1",
+                "ipaddress": "10.100.0.2/30"
+            }
+        ]
+    },
+    "vlan_translations": []
+}

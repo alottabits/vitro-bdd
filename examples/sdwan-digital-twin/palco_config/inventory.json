@@ -1,0 +1,84 @@
+{
+    "sdwan-digital-twin": {
+        "devices": [
+            {
+                "name": "sdwan_appliance",
+                "type": "linux_sdwan_router",
+                "connection_type": "local_cmd",
+                "conn_cmd": ["docker exec -i linux-sdwan-router bash -i"],
+                "wan_interfaces": {
+                    "wan1": "eth-wan1",
+                    "wan2": "eth-wan2"
+                },
+                "wan_gateways": {
+                    "wan1": "10.10.1.2",
+                    "wan2": "10.10.2.2"
+                },
+                "wan_metrics": {
+                    "wan1": 10,
+                    "wan2": 200
+                },
+                "lan_interface": "eth-lan"
+            },
+            {
+                "name": "wan1_tc",
+                "type": "linux_traffic_controller",
+                "connection_type": "authenticated_ssh",
+                "ipaddr": "192.168.55.20",
+                "port": 22,
+                "username": "root",
+                "password": "boardfarm"
+            },
+            {
+                "name": "wan2_tc",
+                "type": "linux_traffic_controller",
+                "connection_type": "authenticated_ssh",
+                "ipaddr": "192.168.55.21",
+                "port": 22,
+                "username": "root",
+                "password": "boardfarm"
+            },
+            {
+                "name": "lan_qoe_client",
+                "type": "linux_qoe_client",
+                "connection_type": "authenticated_ssh",
+                "ipaddr": "192.168.55.8",
+                "port": 22,
+                "username": "root",
+                "password": "boardfarm",
+                "simulated_ip": "192.168.10.10"
+            },
+            {
+                "name": "lan_traffic_gen",
+                "type": "iperf_traffic_generator",
+                "connection_type": "authenticated_ssh",
+                "ipaddr": "192.168.55.24",
+                "port": 22,
+                "username": "root",
+                "password": "boardfarm",
+                "simulated_ip": "192.168.10.20"
+            },
+            {
+                "name": "north_traffic_gen",
+                "type": "iperf_traffic_generator",
+                "connection_type": "authenticated_ssh",
+                "ipaddr": "192.168.55.25",
+                "port": 22,
+                "username": "root",
+                "password": "boardfarm",
+                "simulated_ip": "172.16.0.25"
+            },
+            {
+                "name": "streaming_server",
+                "type": "linux_streaming_server",
+                "connection_type": "authenticated_ssh",
+                "ipaddr": "192.168.55.27",
+                "port": 22,
+                "username": "root",
+                "password": "boardfarm",
+                "shell_prompt": "[\\w-]{2,}:[/~][\\w/~]*#",
+                "video_id": "default"
+            }
+        ]
+    }
+}

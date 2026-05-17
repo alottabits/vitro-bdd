@@ -1,0 +1,76 @@
+#!/bin/bash
+exit_flag=false
+
+count=$((TIMEOUT/5))
+
+for i in $(seq 1 $count); do
+    if [ -z $(ls /sys/class/net | grep eth0) ]; then
+        echo "MGMT interface not found"
+        sleep 5
+        continue
+    fi
+    exit_flag=true
+    break
+done
+
+if [ $exit_flag == false ]; then
+    echo "Expected an eth0 interface in non-legacy mode"
+    exit 1
+fi
+
+#IPv4
+mgmt_ip=$(ip -4 addr show eth0 | grep -oP '(?<=inet\s)\d+(\.\d+){3}')
+mgmt_gw=$(ip route show default | grep -oP 'via \K.*(?=dev)')
+mgmt_nw=$(ip route show src $mgmt_ip | grep -oP '.* (?=dev)')
+
+echo "1 mgmt" >> /etc/iproute2/rt_tables
+ip route add default via $mgmt_gw table mgmt
+ip rule add from $mgmt_ip table mgmt
+ip rule add to $mgmt_ip table mgmt
+ip rule add from $mgmt_nw table mgmt
+ip rule add to $mgmt_nw table mgmt
+
+# Wait for OVS-injected interface before removing default route.
+# When containers start from pre-built images the orchestrator may not
+# have attached OVS ports yet.
+ovs_ready=false
+for _i in $(seq 1 $count); do
+    for iface in /sys/class/net/*; do
+        name=$(basename "$iface")
+        if [ "$name" != "lo" ] && [ "$name" != "eth0" ]; then
+            echo "OVS interface $name detected"
+            ovs_ready=true
+            break
+        fi
+    done
+    if [ "$ovs_ready" = true ]; then
+        break
+    fi
+    echo "Waiting for OVS-injected interface..."
+    sleep 5
+done
+
+if [ "$ovs_ready" = false ]; then
+    echo "WARNING: No OVS-injected interface appeared within timeout"
+fi
+
+if ip route show default | grep -q 'via .* dev eth0'; then
+    ip route del default
+fi
+
+# Move v6 default route to mgmt table if IPv6 is enabled on eth0
+if sysctl -n net.ipv6.conf.eth0.disable_ipv6 | grep -q '^0$'; then
+    mgmt_ip6=$(ip -6 addr show eth0 | grep 'inet6' | grep 'global' | grep -oP 'inet6\s+\K[^\s/]+')
+    mgmt_gw6=$(ip -6 route show default | grep -oP 'via \K.*(?=dev)')
+    mgmt_nw6=$(ip -6 route show | grep -oP '^\S+/\d+' | grep -v 'fe80::')
+    ip -6 route add default via $mgmt_gw6 table mgmt
+    ip -6 rule add from $mgmt_ip6 table mgmt
+    ip -6 rule add to $mgmt_ip6 table mgmt
+    ip -6 rule add from $mgmt_nw6 table mgmt
+    ip -6 rule add to $mgmt_nw6 table mgmt
+    if ip -6 route show default | grep -q 'via .* dev eth0'; then
+        ip -6 route del default
+    fi
+fi
+
+echo "alias mgmt='BIND_ADDR=$mgmt_ip LD_PRELOAD=/usr/lib/bind.so '" >> /root/.bashrc
