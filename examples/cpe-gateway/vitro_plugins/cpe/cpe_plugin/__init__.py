@@ -7,13 +7,16 @@ only; no vitro device driver is registered for them.
 
 from vitro import hookimpl
 
+from cpe_plugin.devices.genieacs_acs import GenieacsAcs
+
 
 @hookimpl
 def vitro_add_devices():
     """Register device types with Vitro.
 
-    Returns an empty dict at the scaffold stage; RpiPrplosCpe is added in
-    Phase 3 Task 15, supporting Linux container drivers (router/wan/lan/
-    provisioner) in Task 25.
+    Currently registers GenieacsAcs (Phase 2). RpiPrplosCpe lands in
+    Phase 3 Task 15.
     """
-    return {}
+    return {
+        "linux_acs": GenieacsAcs,
+    }
