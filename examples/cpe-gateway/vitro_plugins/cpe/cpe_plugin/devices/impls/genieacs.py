@@ -284,10 +284,75 @@ class GenieacsTr069Server:
         )
 
     def GPN(self, param: str, next_level: bool, timeout=None, cpe_id=None):
-        raise NotImplementedError("Task 11")
+        """GetParameterNames-equivalent: POST a refreshObject task and
+        read back which TR-181 paths populated.
+
+        GenieACS's NBI doesn't expose CWMP GPN directly — the closest
+        primitive is the ``refreshObject`` task, which makes GenieACS
+        walk the subtree on the CPE and populate the device record.
+        We translate that back to the CWMP GPN return shape: list of
+        ``{name, writable}`` dicts per the boardfarm template.
+
+        ``next_level`` is accepted for protocol parity; refreshObject
+        always walks deep, so ``next_level=False`` yields the same data
+        as ``next_level=True`` from this code's perspective.
+        """
+        cid = self._resolve_cpe_id(cpe_id)
+        self._post_task(cid, {"name": "refreshObject", "objectName": param}, timeout=timeout)
+        time.sleep(_POST_TASK_SETTLE_S)
+
+        query = quote(json.dumps({"_id": cid}), safe="")
+        projection = quote(param, safe=",.")
+        doc_list = self._get_json(
+            f"/devices?query={query}&projection={projection}", timeout=timeout,
+        )
+        if not doc_list:
+            return []
+        flat = self._flatten_device_doc(doc_list[0])
+        return [
+            {"name": full_path, "writable": leaf.get("_writable", False)}
+            for full_path, leaf in flat.items()
+            if full_path.startswith(param)
+        ]
 
     def ScheduleInform(self, CommandKey: str = "Test", DelaySeconds: int = 20, cpe_id=None):
-        raise NotImplementedError("Task 11")
+        """Schedule (or trigger) a CPE-to-ACS Inform.
+
+        boardfarm parity: GenieACS has no scheduleInform task. For
+        ``DelaySeconds == 0`` we POST any task with connection_request
+        so the CPE immediately calls back (boardfarm uses a tiny GPV).
+        For ``DelaySeconds > 0`` we SPV PeriodicInformTime to ``now +
+        DelaySeconds`` so the next periodic Inform fires then.
+        """
+        cid = self._resolve_cpe_id(cpe_id)
+        if DelaySeconds == 0:
+            try:
+                self._post_task(
+                    cid,
+                    {
+                        "name": "getParameterValues",
+                        "parameterNames": ["Device.DeviceInfo.SoftwareVersion"],
+                    },
+                    timeout=30,
+                )
+                success = True
+                logger.info("Immediate connection request triggered for CPE %s", cid)
+            except ConnectionError as exc:
+                logger.error("Failed to trigger immediate connection: %s", exc)
+                success = False
+        else:
+            target = datetime.now(timezone.utc) + timedelta(seconds=DelaySeconds)
+            success = bool(self.SPV(
+                {"Device.ManagementServer.PeriodicInformTime": target.strftime(
+                    "%Y-%m-%dT%H:%M:%SZ"
+                )},
+                cpe_id=cid,
+            ))
+        return [{
+            "key": "ScheduleInform",
+            "value": "1" if success else "0",
+            "type": "boolean",
+        }]
 
     def GetRPCMethods(self, cpe_id=None):
         raise NotImplementedError(
@@ -308,10 +373,46 @@ class GenieacsTr069Server:
         failureurl: str = "",
         cpe_id=None,
     ):
-        raise NotImplementedError("Task 11")
+        """Download RPC. Body shape ported from boardfarm Download (lines 379-437)."""
+        cid = self._resolve_cpe_id(cpe_id)
+        if not commandkey:
+            commandkey = f"download-{int(time_now())}"
+        extracted_filename = (
+            url.split("/")[-1].split("?")[0] if url else "firmware.img"
+        )
+        body: dict[str, Any] = {
+            "name": "download",
+            "fileType": filetype,
+            "url": url,
+            "commandKey": commandkey,
+            "delaySeconds": delayseconds,
+            "fileName": extracted_filename,
+        }
+        if filesize > 0:
+            body["fileSize"] = filesize
+        if username:
+            body["username"] = username
+        if password:
+            body["password"] = password
+
+        resp = self._post_task(cid, body, timeout=300)
+        logger.info("Download task created for CPE %s (commandKey=%s)", cid, commandkey)
+        if isinstance(resp, list):
+            return resp
+        if isinstance(resp, dict):
+            return [resp]
+        return []
 
     def provision_cpe_via_tr069(self, tr069provision_api_list, cpe_id):
-        raise NotImplementedError("Task 11")
+        """Iterate a [{rpc_name: [params]}, ...] list and dispatch each entry."""
+        cid = self._resolve_cpe_id(cpe_id)
+        for entry in tr069provision_api_list:
+            for rpc_name, params_list in entry.items():
+                method = getattr(self, rpc_name, None)
+                if method is None:
+                    raise AttributeError(f"unknown TR-069 RPC {rpc_name!r}")
+                for param in params_list:
+                    method(param, cpe_id=cid) if param else method(cpe_id=cid)
 
     # ------------------------------------------------------------------
     # ACS-side state (Task 12)

@@ -216,3 +216,146 @@ def test_reboot_uses_default_commandKey_when_omitted(mock_client_cls):
 
     _, body = _last_post(mock_client_cls)
     assert body["commandKey"] == "reboot"
+
+
+# ---------------------------------------------------------------------------
+# Task 11: remaining RPCs (GPN, ScheduleInform, Download, provision)
+# GPA / SPA / FactoryReset / GetRPCMethods stay NotImplementedError per boardfarm.
+# ---------------------------------------------------------------------------
+
+
+@patch("cpe_plugin.devices.impls.genieacs.httpx.Client")
+def test_gpn_posts_refreshObject_task(mock_client_cls):
+    """GPN: GenieACS doesn't expose CWMP GPN directly via NBI; the
+    equivalent is the `refreshObject` task — POSTs it, then reads back
+    the populated subtree from the device record (Phase 0 probe pattern)."""
+    mock_client = mock_client_cls.return_value
+    mock_client.post.return_value = MagicMock(status_code=202, json=lambda: [])
+    mock_client.get.return_value = MagicMock(
+        status_code=200,
+        json=lambda: [{
+            "_id": "CPE-1",
+            "Device": {
+                "DeviceInfo": {
+                    "SerialNumber":   {"_value": "SN42",    "_writable": False, "_type": "xsd:string"},
+                    "Manufacturer":   {"_value": "PrplFnd", "_writable": False, "_type": "xsd:string"},
+                },
+            },
+        }],
+    )
+
+    server = _server()
+    with patch("cpe_plugin.devices.impls.genieacs.time.sleep"):
+        out = server.GPN("Device.DeviceInfo", next_level=True, cpe_id="CPE-1")
+
+    url, body = _last_post(mock_client_cls)
+    assert "/devices/CPE-1/tasks" in url
+    assert body["name"] == "refreshObject"
+    assert body["objectName"] == "Device.DeviceInfo"
+
+    # Returns name + writable per leaf (CWMP GPN shape)
+    names = {r["name"] for r in out}
+    assert "Device.DeviceInfo.SerialNumber" in names
+    assert "Device.DeviceInfo.Manufacturer" in names
+
+
+@patch("cpe_plugin.devices.impls.genieacs.httpx.Client")
+def test_schedule_inform_immediate_posts_gpv_to_wake_cpe(mock_client_cls):
+    """ScheduleInform(0): GenieACS has no scheduleInform task; boardfarm's
+    workaround is to fire a connection-request immediately via any task
+    (it uses a GPV on DeviceInfo.SoftwareVersion)."""
+    mock_client = mock_client_cls.return_value
+    mock_client.post.return_value = MagicMock(status_code=202, json=lambda: [{}])
+
+    server = _server()
+    out = server.ScheduleInform(DelaySeconds=0, cpe_id="CPE-1")
+
+    _, body = _last_post(mock_client_cls)
+    assert body["name"] == "getParameterValues"
+    assert "Device.DeviceInfo.SoftwareVersion" in body["parameterNames"]
+    assert out and out[0]["key"] == "ScheduleInform"
+    assert out[0]["value"] == "1"
+
+
+@patch("cpe_plugin.devices.impls.genieacs.httpx.Client")
+def test_schedule_inform_delayed_writes_periodicInformTime(mock_client_cls):
+    """ScheduleInform(>0): boardfarm writes PeriodicInformTime via SPV
+    so the next periodic Inform fires at ~now+DelaySeconds."""
+    mock_client = mock_client_cls.return_value
+    mock_client.post.return_value = MagicMock(status_code=202, json=lambda: [{}])
+
+    server = _server()
+    server.ScheduleInform(DelaySeconds=120, cpe_id="CPE-1")
+
+    _, body = _last_post(mock_client_cls)
+    assert body["name"] == "setParameterValues"
+    pairs = body["parameterValues"]
+    assert any(
+        p[0] == "Device.ManagementServer.PeriodicInformTime" for p in pairs
+    )
+
+
+@patch("cpe_plugin.devices.impls.genieacs.httpx.Client")
+def test_download_posts_download_task_with_full_kwargs(mock_client_cls):
+    mock_client = mock_client_cls.return_value
+    mock_client.post.return_value = MagicMock(status_code=202, json=lambda: [{}])
+
+    server = _server()
+    server.Download(
+        url="http://tftp/firmware.img",
+        filetype="3 Vendor Configuration File",
+        filesize=2048,
+        username="dl-user",
+        password="dl-pass",
+        commandkey="fw-2026-05-18",
+        delayseconds=5,
+        cpe_id="CPE-1",
+    )
+
+    _, body = _last_post(mock_client_cls)
+    assert body["name"] == "download"
+    assert body["fileType"] == "3 Vendor Configuration File"
+    assert body["url"] == "http://tftp/firmware.img"
+    assert body["fileSize"] == 2048
+    assert body["username"] == "dl-user"
+    assert body["password"] == "dl-pass"
+    assert body["commandKey"] == "fw-2026-05-18"
+    assert body["delaySeconds"] == 5
+    assert body["fileName"] == "firmware.img"
+
+
+@patch("cpe_plugin.devices.impls.genieacs.httpx.Client")
+def test_provision_cpe_via_tr069_dispatches_each_api_call(mock_client_cls):
+    """provision_cpe_via_tr069 iterates a list of {method: params} dicts
+    and dispatches each one — boardfarm parity."""
+    mock_client = mock_client_cls.return_value
+    mock_client.post.return_value = MagicMock(status_code=202, json=lambda: [{}])
+
+    server = _server()
+    server.provision_cpe_via_tr069(
+        [
+            {"SPV": [{"Device.WiFi.SSID.1.SSID": "lab"}]},
+            {"Reboot": [{}]},
+        ],
+        cpe_id="CPE-1",
+    )
+
+    post_task_names = [
+        c.kwargs["json"]["name"] for c in mock_client.post.call_args_list
+    ]
+    assert post_task_names == ["setParameterValues", "reboot"]
+
+
+def test_gpa_spa_factoryreset_getrpcmethods_raise_notimplementederror():
+    """Per the boardfarm reference these are NotImplementedError; documented as such."""
+    import pytest
+
+    server = _server()
+    for call in (
+        lambda: server.GPA("Device.X", cpe_id="CPE-1"),
+        lambda: server.SPA({"Device.X": "1"}, cpe_id="CPE-1"),
+        lambda: server.FactoryReset(cpe_id="CPE-1"),
+        lambda: server.GetRPCMethods(cpe_id="CPE-1"),
+    ):
+        with pytest.raises(NotImplementedError):
+            call()
