@@ -14,13 +14,18 @@
                 {"iface": "enx00e04c327b58"}
             ]
         },
-        "rtr-wan": {}
+        "rtr-wan": {},
+        "rtr-uplink": {
+            "iprange":   "172.25.2.0/24",
+            "ipaddress": "172.25.2.254/24"
+        }
     },
     "container": {
         "router": [
-            {"bridge": "mgmt",    "iface": "eth0", "ipaddress": "192.168.55.7/24"},
-            {"bridge": "cpe-rtr", "iface": "cpe"},
-            {"bridge": "rtr-wan", "iface": "eth1"}
+            {"bridge": "mgmt",       "iface": "eth0", "ipaddress": "192.168.55.7/24"},
+            {"bridge": "cpe-rtr",    "iface": "cpe"},
+            {"bridge": "rtr-wan",    "iface": "eth1"},
+            {"bridge": "rtr-uplink", "iface": "aux0"}
         ],
         "wan": [
             {"bridge": "mgmt",    "iface": "eth0", "ipaddress": "192.168.55.10/24"},

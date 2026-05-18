@@ -9,10 +9,14 @@ name: vitro-bdd-cpe
 #
 # All containers use network_mode: none; networking is fully managed
 # by Raikou OVS via config_cpe.json:
-#   mgmt    (192.168.55.0/24)  — host-reachable SSH access + acs↔mongo
-#   cpe-rtr (10.1.1.0/24)      — RPi WAN side via host USB dongle enx00e04c5b7570
-#   lan-cpe (DHCP from RPi)    — RPi LAN side via host USB dongle enx00e04c327b58
-#   rtr-wan (172.25.1.0/24)    — ISP-side data plane (router .1, wan .2, dhcp .20, acs .40)
+#   mgmt       (192.168.55.0/24) — host-reachable SSH access + acs↔mongo
+#   cpe-rtr    (10.1.1.0/24)     — RPi WAN side via host USB dongle enx00e04c5b7570
+#   lan-cpe    (DHCP from RPi)   — RPi LAN side via host USB dongle enx00e04c327b58
+#   rtr-wan    (172.25.1.0/24)   — ISP-side data plane (router .1, wan .2, dhcp .20, acs .40)
+#   rtr-uplink (172.25.2.0/24)   — router aux0 uplink; the router image entrypoint
+#                                  loops waiting for aux0 before configuring anything,
+#                                  so this bridge isn't optional even though we don't
+#                                  do anything with it.
 #
 # Container access from the host uses mgmt-bridge SSH (root/bigfoot1).
 # See examples/cpe-gateway/docs/image-versions.md for pinned tags + digests.
@@ -23,7 +27,11 @@ services:
         container_name: router
         network_mode: none
         environment:
-            - ENABLE_NAT_ON=eth1
+            # aux0 is required by the router image's entrypoint (loops waiting
+            # for it before configuring anything). Keep it + the rtr-uplink
+            # attachment in config_cpe.json. Also enable NAT on aux0 to match
+            # the boardfarm-bdd reference.
+            - ENABLE_NAT_ON=eth1,aux0
             - FRR_AUTO_CONF=yes
             - TRIPLE_PLAY=no
             - CPE_DATA_IFACE=cpe
