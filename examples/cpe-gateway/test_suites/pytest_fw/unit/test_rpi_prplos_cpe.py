@@ -138,25 +138,31 @@ def test_boot_hook_reboots_even_without_acs(monkeypatch):
     assert len(reboot_calls) == 1
 
 
-def test_boot_hook_waits_until_lastBoot_advances_past_baseline(monkeypatch):
-    """Full-boot semantic: capture _lastBoot baseline before reboot;
-    only declare success after _lastBoot changes (proves the post-reboot
-    Boot Inform actually landed)."""
-    from datetime import datetime, timezone
+def test_boot_hook_waits_until_lastBoot_is_after_reboot_timestamp(monkeypatch):
+    """Full-boot semantic: capture the wall-clock moment we issue
+    `reboot`; only declare success when the ACS reports a Boot Inform
+    with a later timestamp."""
+    from datetime import datetime, timedelta, timezone
     from unittest.mock import MagicMock, patch
     from cpe_plugin.devices import rpi_prplos_cpe
 
     driver, console = _booted_driver()
 
-    pre_reboot   = datetime(2026, 5, 18, 15, 0, 0, tzinfo=timezone.utc)
-    post_reboot  = datetime(2026, 5, 18, 15, 32, 0, tzinfo=timezone.utc)
+    # Freeze the "reboot issued at" timestamp so we control the comparison.
+    fixed_now = datetime(2026, 5, 18, 15, 32, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(
+        rpi_prplos_cpe, "datetime",
+        type("FakeDT", (), {"now": staticmethod(lambda *_a, **_k: fixed_now)}),
+    )
+
+    pre_reboot  = fixed_now - timedelta(minutes=30)  # stale
+    post_reboot = fixed_now + timedelta(seconds=70)  # fresh — after the reboot moment
 
     acs = MagicMock()
     acs.tr069_server.get_cpe_connection_status.side_effect = [
-        _status(last_boot=pre_reboot),    # baseline read (pre-reboot)
-        _status(last_boot=pre_reboot),    # first poll — still stale
-        _status(last_boot=pre_reboot),    # second poll — still stale
-        _status(last_boot=post_reboot),   # third poll — fresh Boot Inform landed
+        _status(last_boot=pre_reboot),   # first poll — still stale
+        _status(last_boot=pre_reboot),   # second poll — still stale
+        _status(last_boot=post_reboot),  # third poll — fresh Boot Inform
     ]
     device_manager = MagicMock()
     device_manager.get_device_by_type.return_value = acs
@@ -176,26 +182,30 @@ def test_boot_hook_waits_until_lastBoot_advances_past_baseline(monkeypatch):
         if c.args[0] == "reboot"
     ]
     assert len(reboot_calls) == 1
-    # baseline + 3 polls
-    assert acs.tr069_server.get_cpe_connection_status.call_count == 4
+    # No pre-reboot baseline read — just 3 polls
+    assert acs.tr069_server.get_cpe_connection_status.call_count == 3
 
 
 def test_boot_hook_does_not_declare_success_against_stale_record(monkeypatch):
     """Regression for the 'declared success against stale pre-reboot record'
-    bug: if _lastBoot never advances, the boot hook must NOT return
-    early on presence-only check."""
-    from datetime import datetime, timezone
+    bug: if last_boot_time stays older than the reboot moment, the boot
+    hook must keep polling until timeout."""
+    from datetime import datetime, timedelta, timezone
     from unittest.mock import MagicMock, patch
     from cpe_plugin.devices import rpi_prplos_cpe
 
     driver, console = _booted_driver()
-    pre_reboot = datetime(2026, 5, 18, 15, 0, 0, tzinfo=timezone.utc)
 
+    fixed_now = datetime(2026, 5, 18, 15, 32, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(
+        rpi_prplos_cpe, "datetime",
+        type("FakeDT", (), {"now": staticmethod(lambda *_a, **_k: fixed_now)}),
+    )
+
+    # last_boot_time stays in the past forever — the stale pre-reboot record.
+    stale = fixed_now - timedelta(minutes=30)
     acs = MagicMock()
-    # _lastBoot never advances. list_cpes() trivially shows the CPE
-    # the whole time (it's the stale pre-reboot record).
-    acs.tr069_server.get_cpe_connection_status.return_value = _status(last_boot=pre_reboot)
-    acs.tr069_server.list_cpes.return_value = ["00E04C-RPi4prplOS-1000000045048244"]
+    acs.tr069_server.get_cpe_connection_status.return_value = _status(last_boot=stale)
     device_manager = MagicMock()
     device_manager.get_device_by_type.return_value = acs
 
@@ -206,7 +216,7 @@ def test_boot_hook_does_not_declare_success_against_stale_record(monkeypatch):
 
     with patch.object(rpi_prplos_cpe, "open_console", return_value=console):
         driver._console = None
-        with pytest.raises(TimeoutError, match="Boot Inform"):
+        with pytest.raises(TimeoutError, match="post-reboot Boot Inform"):
             driver.vitro_device_boot(
                 config=driver._config,
                 cmdline_args=driver._cmdline_args,
@@ -214,19 +224,29 @@ def test_boot_hook_does_not_declare_success_against_stale_record(monkeypatch):
             )
 
 
-def test_boot_hook_falls_back_to_presence_check_when_no_baseline(monkeypatch):
-    """First-time CPE: ACS has no prior record so baseline_last_boot is None.
-    Boot hook falls back to presence check via list_cpes()."""
+def test_boot_hook_works_for_first_time_cpe_without_prior_record(monkeypatch):
+    """First-time CPE: no prior record (last_boot_time None at first
+    poll) — the timestamp-based comparison still works because once
+    the post-reboot Boot Inform lands, last_boot_time will be a real
+    datetime that's clearly later than the reboot moment."""
+    from datetime import datetime, timedelta, timezone
     from unittest.mock import MagicMock, patch
     from cpe_plugin.devices import rpi_prplos_cpe
 
     driver, console = _booted_driver()
+
+    fixed_now = datetime(2026, 5, 18, 15, 32, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(
+        rpi_prplos_cpe, "datetime",
+        type("FakeDT", (), {"now": staticmethod(lambda *_a, **_k: fixed_now)}),
+    )
+    post_reboot = fixed_now + timedelta(seconds=60)
+
     acs = MagicMock()
-    # No baseline available
-    acs.tr069_server.get_cpe_connection_status.return_value = _status(last_boot=None)
-    acs.tr069_server.list_cpes.side_effect = [
-        [],                                          # post-settle, still booting
-        ["00E04C-RPi4prplOS-1000000045048244"],      # registered
+    acs.tr069_server.get_cpe_connection_status.side_effect = [
+        _status(last_boot=None),           # first poll — never informed before
+        _status(last_boot=None),           # second poll — still hasn't
+        _status(last_boot=post_reboot),    # third poll — first ever Boot Inform
     ]
     device_manager = MagicMock()
     device_manager.get_device_by_type.return_value = acs
@@ -241,7 +261,7 @@ def test_boot_hook_falls_back_to_presence_check_when_no_baseline(monkeypatch):
             device_manager=device_manager,
         )
 
-    assert acs.tr069_server.list_cpes.call_count == 2  # fallback path was taken
+    assert acs.tr069_server.get_cpe_connection_status.call_count == 3
 
 
 def test_skip_boot_hook_does_not_query_acs():
