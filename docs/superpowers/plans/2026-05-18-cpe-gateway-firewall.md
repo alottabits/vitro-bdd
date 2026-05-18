@@ -4,7 +4,7 @@
 
 **Goal:** Build a working `examples/cpe-gateway/` testbed that demonstrates how to integrate a *physical* CPE into vitro-bdd. The testbed mirrors a realistic in-field deployment — including a GenieACS + Mongo sidecar that provisions the CPE at boot via TR-069 — but the test code itself drives the CPE only over its serial console (UCI/`fw4`). Runs four firewall UCs (default deny, port-forward add/remove, egress block, reboot persistence). Reference example for the physical-CPE pattern, not a comprehensive CPE conformance suite.
 
-**Architecture:** Five-layer vitro-bdd architecture. L4 capability + device-archetype Protocols come from `testprotocols`; per-testbed device drivers are written as `VitroDevice` subclasses with capability namespaces (mirroring `examples/sip-telephony` and `examples/sdwan-digital-twin`). Connection glue (`_connect.py`) and Linux-iface helpers (`_linux_iface.py`) live inside the plugin's `devices/` directory. Single transport from the test code: serial console + UCI. The testbed also includes a GenieACS + Mongo pair that the CPE Informs on boot for realism; they are not exposed as vitro devices in `inventory.json` because no test scenario drives them.
+**Architecture:** Five-layer vitro-bdd architecture. L4 capability + device-archetype Protocols come from `testprotocols`; per-testbed device drivers are written as `VitroDevice` subclasses with capability namespaces (mirroring `examples/sip-telephony` and `examples/sdwan-digital-twin`). Connection glue (`_connect.py`) and Linux-iface helpers (`_linux_iface.py`) live inside the plugin's `devices/` directory. UCs drive the CPE only over its serial console + UCI. A `GenieacsAcs` driver is also registered so live demos can hit the CPE via Python from the ACS side (TR-069 NBI); the UCs themselves don't depend on it. Mongo stays ambient (storage for the ACS), not a vitro device.
 
 **Tech Stack:** Python 3.12 in `.venv-3.12` (created with `uv venv --python 3.12 --seed`); `vitro` from PyPI; `testprotocols` from local editable install; `pytest-vitro` from the `vitro` branch of the local `pytest-palco` repo; pytest + pytest-bdd; RPi running prplOS (USB serial console + USB-Ethernet); FRR router, BusyBox-based WAN/LAN/DHCP containers; GenieACS + Mongo (deployment realism only, not a test target); Raikou OVS orchestrator + docker compose.
 
@@ -21,7 +21,7 @@ Two scope decisions drive this addendum:
 
 | Plan area | Status |
 |---|---|
-| Phase 2 — `GenieacsAcs` driver + per-RPC impls (Tasks 9–14) | **Deferred entirely.** No `GenieacsAcs` class, no `impls/genieacs.py`, no `test_genieacs_acs.py`. The ACS container exists in the testbed (provisions CPE on boot) but is not a vitro device. |
+| Phase 2 — `GenieacsAcs` driver + per-RPC impls (Tasks 9–14) | **Re-included** (full `Tr069Server` Protocol surface only, no GUI automation). The ACS becomes a vitro device so live demos can drive the CPE via Python from the ACS side. Port the NBI REST + RPC logic from `boardfarm/boardfarm3/devices/genie_acs.py` (`GenieAcsNBI` class, lines 44–498) — do not import boardfarm types; adapt to testprotocols' `Tr069Server` Protocol and vitro's `VitroDevice` substrate. The `GenieAcsGUI` Playwright code (lines 498–1599) is out of scope. |
 | Phase 4 — `Tr069Firewall` impl (Tasks 21–23) | **Deferred.** No TR-069 transport for firewall rules in this scope; the data-model packages aren't installed anyway. |
 | Phase 5 (CPE driver, Task 15) — routes mechanism | **Drop.** Single transport, no `routes` class attribute, no `_UciImpls` / `_Tr069Impls` namespaces. `cpe.firewall` is the `UciFirewall` directly. The `pick_route(cpe, channel)` step helper (Task 32) becomes a constant single-channel resolver (or is removed). |
 | Phase 6 — `reboot_via_tr069_and_observe_recovery` (Task 26) | **Deferred.** UC-05's reboot is triggered via the serial console (`cpe.execute_command("reboot")`) and the recovery probe is "console responsive again after N seconds". |
@@ -30,11 +30,20 @@ Two scope decisions drive this addendum:
 | Phase 7 — UC-CPE-FW-05 (reboot persistence) | Keep. Rewrite from "the operator reboots the CPE via tr069" → "the operator reboots the CPE via the console". |
 | Phase 8 — `parity_steps.py` (Task 36) | **Deferred.** Not needed without UC-04. |
 | Phase 8 — `reboot_steps.py` (Task 37) | Rewrite: trigger `cpe.execute_command("reboot")`, then poll for the prplOS login prompt to come back on the console. Replaces the `reboot_via_tr069_and_observe_recovery` import. |
-| Phase 1 — inventory.json (Task 6) | Drop the `acs` device entry. The ACS container is still in Raikou; it just isn't exposed to the test code. |
+| Phase 1 — inventory.json (Task 6) | Include the `acs` device entry (SSH on mgmt 192.168.55.11, NBI URL http://172.25.1.40:7557, root/bigfoot1). Needed so Phase 2's `GenieacsAcs` driver can be looked up via `device_manager.get_device_by_type(AcsDevice)`. |
 | Phase 1 — raikou compose (Task 7) | **Keep ACS + Mongo + the rtr-wan attachment for ACS.** They're part of the realistic testbed. |
 | Phase 9/10 expected scenario counts | 7 → **4** (UC-01 ×1 + UC-02-uci ×1 + UC-03-uci ×1 + UC-05 ×1). README in Task 41 must note the scope and link to the probe report. |
 
-The TR-069 firewall route is a follow-up — add `tr181-firewall` (and friends) to the prplOS build, re-run Task 3's probe, then re-enable Phase 2, Phase 4, UC-04, and Task 26 in a separate plan revision.
+The TR-069 firewall *route* (Phase 4) is still a follow-up — add `tr181-firewall` (and friends) to the prplOS build, re-run Task 3's probe, then re-enable Phase 4, UC-04, and Task 26 in a separate plan revision.
+
+### Reference implementations to port from
+
+`boardfarm/boardfarm3/devices/` has working drivers for both the GenieACS NBI and the prplOS-on-RPi CPE. Port the *logic* (REST shapes, UCI command sequences, timing constants, retry strategies) — do **not** import boardfarm types. The class hierarchies don't translate: boardfarm's `LinuxDevice` becomes our `VitroDevice`, boardfarm's `ACS` / `CPE` templates become testprotocols' `AcsDevice` / `CpeDevice` Protocols, boardfarm's `ACSNBI` template becomes the per-method signatures in `testprotocols.tr069_server.Tr069Server`. Signatures are close but not identical — re-read `testprotocols/.../tr069_server.py` for the canonical shapes before porting each RPC.
+
+| Phase | Boardfarm reference | Notes |
+|---|---|---|
+| Phase 2 (`GenieacsAcs.tr069_server`) | `boardfarm3/devices/genie_acs.py` — class `GenieAcsNBI` (lines 44–498) | Port REST + RPC logic verbatim, adapt signatures. |
+| Phase 3 (`RpiPrplosCpe` boot hook + uci helpers) | `boardfarm3/devices/rpiprplos_cpe.py` — classes `RPiPrplOSHW` (44–311), `RPiPrplOSSW` (312–1124) | Crib `_is_tr181_ready`, `wait_for_acs_connection`, console-connect timing, UCI command sequences for firewall rules. |
 
 ---
 
