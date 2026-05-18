@@ -2,32 +2,39 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build a working `examples/cpe-gateway/` testbed that runs five firewall UCs against an RPi prplOS CPE, with rules driven over UCI/`fw4` and TR-069/CWMP from a GenieACS sidecar, demonstrating the route convention and cross-channel parity.
+**Goal:** Build a working `examples/cpe-gateway/` testbed that demonstrates how to integrate a *physical* CPE into vitro-bdd. The testbed mirrors a realistic in-field deployment — including a GenieACS + Mongo sidecar that provisions the CPE at boot via TR-069 — but the test code itself drives the CPE only over its serial console (UCI/`fw4`). Runs four firewall UCs (default deny, port-forward add/remove, egress block, reboot persistence). Reference example for the physical-CPE pattern, not a comprehensive CPE conformance suite.
 
-**Architecture:** Five-layer vitro-bdd architecture. L4 capability + device-archetype Protocols come from `testprotocols`; L3 composition functions from `testoperations`; per-testbed device drivers are written as `VitroDevice` subclasses with capability namespaces (mirroring `examples/sip-telephony` and `examples/sdwan-digital-twin`). Connection glue (`_connect.py`) and Linux-iface helpers (`_linux_iface.py`) live inside the plugin's `devices/` directory. Dual transport via the **route convention** — `device.uci.firewall` and `device.tr069.firewall`, with `uci` as the default route. ACS satisfies `AcsDevice` directly.
+**Architecture:** Five-layer vitro-bdd architecture. L4 capability + device-archetype Protocols come from `testprotocols`; per-testbed device drivers are written as `VitroDevice` subclasses with capability namespaces (mirroring `examples/sip-telephony` and `examples/sdwan-digital-twin`). Connection glue (`_connect.py`) and Linux-iface helpers (`_linux_iface.py`) live inside the plugin's `devices/` directory. Single transport from the test code: serial console + UCI. The testbed also includes a GenieACS + Mongo pair that the CPE Informs on boot for realism; they are not exposed as vitro devices in `inventory.json` because no test scenario drives them.
 
-**Tech Stack:** Python 3.12 in `.venv-3.12` (created with `uv venv --python 3.12 --seed`); `vitro` from PyPI; `testprotocols` + `testoperations` from local editable installs; `pytest-vitro` from the `vitro` branch of the local `pytest-palco` repo; pytest + pytest-bdd; RPi running prplOS (USB serial console + USB-Ethernet); GenieACS for the TR-069 NBI; FRR router, BusyBox-based WAN/LAN/DHCP containers; Raikou OVS orchestrator + docker compose.
+**Tech Stack:** Python 3.12 in `.venv-3.12` (created with `uv venv --python 3.12 --seed`); `vitro` from PyPI; `testprotocols` from local editable install; `pytest-vitro` from the `vitro` branch of the local `pytest-palco` repo; pytest + pytest-bdd; RPi running prplOS (USB serial console + USB-Ethernet); FRR router, BusyBox-based WAN/LAN/DHCP containers; GenieACS + Mongo (deployment realism only, not a test target); Raikou OVS orchestrator + docker compose.
 
 ---
 
-## 📌 Scope addendum (2026-05-18) — UCI-only
+## 📌 Scope addendum (2026-05-18) — Console-only, ACS for realism
 
-The Phase 0 TR-181 capability probe (see `examples/cpe-gateway/docs/prplos-tr069-capability-probe.md`) established that the prplOS 4.0.3 image on the testbed RPi does **not** expose `Device.Firewall.*`, `Device.NAT.PortMapping.*`, `Device.IP.*`, `Device.WiFi.*`, or any `Device.X_PRPL_*` vendor extensions. iCWMPD is installed and informing, but the `tr181-firewall` / `tr181-nat` / `tr181-ip-*` ambiorix data-model packages are absent from the build. Adding them requires rebuilding the prplOS image (sideloading was deferred as out of scope for this iteration).
+Two scope decisions drive this addendum:
 
-**Net effect on this plan — UCI-only scope:**
+1. **The Phase 0 TR-181 capability probe** (see `examples/cpe-gateway/docs/prplos-tr069-capability-probe.md`) established that the prplOS 4.0.3 image on the testbed RPi does **not** expose `Device.Firewall.*`, `Device.NAT.PortMapping.*`, `Device.IP.*`, `Device.WiFi.*`, or any `Device.X_PRPL_*` vendor extensions. iCWMPD is installed and informing, but the `tr181-firewall` / `tr181-nat` / `tr181-ip-*` ambiorix data-model packages are absent from the build.
+2. **The example is intentionally narrow** — its purpose is to show *how to integrate a physical CPE into vitro-bdd*. All test scenarios drive the CPE via its serial console only; no test code talks to the ACS. The ACS + Mongo containers stay in the Raikou topology because a realistic in-field deployment provisions the CPE via TR-069 at boot — the testbed mirrors that — but they're "ambient infrastructure", not vitro devices.
+
+**Net effect on this plan — console-only scope:**
 
 | Plan area | Status |
 |---|---|
-| Phase 4 — `Tr069Firewall` impl (Tasks 21–23) | **Deferred.** Replace with a single "deferred — see probe report" stub task. The whole `_Tr069Impls` namespace + the `tr069` route on the CPE driver are dropped from Phase 3 (Task 15). |
-| Phase 7 — UC-CPE-FW-02 / UC-CPE-FW-03 | Keep both, **drop the `tr069` row** from each Scenario Outline's `Examples:` table. Single channel (`uci`) only. |
-| Phase 7 — UC-CPE-FW-04 (cross-channel parity) | **Deferred.** Replace Task 30 with a deferred-marker doc. No `.feature` file is written for v1. |
+| Phase 2 — `GenieacsAcs` driver + per-RPC impls (Tasks 9–14) | **Deferred entirely.** No `GenieacsAcs` class, no `impls/genieacs.py`, no `test_genieacs_acs.py`. The ACS container exists in the testbed (provisions CPE on boot) but is not a vitro device. |
+| Phase 4 — `Tr069Firewall` impl (Tasks 21–23) | **Deferred.** No TR-069 transport for firewall rules in this scope; the data-model packages aren't installed anyway. |
+| Phase 5 (CPE driver, Task 15) — routes mechanism | **Drop.** Single transport, no `routes` class attribute, no `_UciImpls` / `_Tr069Impls` namespaces. `cpe.firewall` is the `UciFirewall` directly. The `pick_route(cpe, channel)` step helper (Task 32) becomes a constant single-channel resolver (or is removed). |
+| Phase 6 — `reboot_via_tr069_and_observe_recovery` (Task 26) | **Deferred.** UC-05's reboot is triggered via the serial console (`cpe.execute_command("reboot")`) and the recovery probe is "console responsive again after N seconds". |
+| Phase 7 — UC-CPE-FW-02 / UC-CPE-FW-03 | Keep, **drop the `tr069` row** from each Scenario Outline's `Examples:` table. Becomes a single-channel scenario. |
+| Phase 7 — UC-CPE-FW-04 (cross-channel parity) | **Deferred.** No second channel to compare against. |
+| Phase 7 — UC-CPE-FW-05 (reboot persistence) | Keep. Rewrite from "the operator reboots the CPE via tr069" → "the operator reboots the CPE via the console". |
 | Phase 8 — `parity_steps.py` (Task 36) | **Deferred.** Not needed without UC-04. |
-| Phase 8 — `firewall_steps.py` (Tasks 34/35) | Keep the `pick_route(cpe, channel)` helper for shape (single legal channel `"uci"`); drop the `tr069` dispatch paths. |
-| Phase 7 — UC-CPE-FW-05 (reboot persistence via TR-069) | **Viable as-is.** `Reboot` is a CWMP RPC implemented by the CWMP daemon itself, not by a data-model plugin — works on this image. |
-| Phase 2 — `GenieacsAcs` + `Tr069Server` impls (Tasks 9–14) | **Viable as-is.** AcsDevice archetype satisfaction and the `Reboot` RPC are still exercised by UC-05; the unused CWMP RPCs stay implemented for completeness because the Protocol surface requires them. |
-| Phase 9/10 expected scenario counts | 7 → **4** (UC-01 ×1 + UC-02-uci ×1 + UC-03-uci ×1 + UC-05 ×1). README in Task 41 must note the UCI-only scope and link to the probe report. |
+| Phase 8 — `reboot_steps.py` (Task 37) | Rewrite: trigger `cpe.execute_command("reboot")`, then poll for the prplOS login prompt to come back on the console. Replaces the `reboot_via_tr069_and_observe_recovery` import. |
+| Phase 1 — inventory.json (Task 6) | Drop the `acs` device entry. The ACS container is still in Raikou; it just isn't exposed to the test code. |
+| Phase 1 — raikou compose (Task 7) | **Keep ACS + Mongo + the rtr-wan attachment for ACS.** They're part of the realistic testbed. |
+| Phase 9/10 expected scenario counts | 7 → **4** (UC-01 ×1 + UC-02-uci ×1 + UC-03-uci ×1 + UC-05 ×1). README in Task 41 must note the scope and link to the probe report. |
 
-The TR-069 firewall route is a follow-up — add `tr181-firewall` to the prplOS build, re-run Task 3's probe, then re-enable Phase 4 and UC-04 in a separate plan revision.
+The TR-069 firewall route is a follow-up — add `tr181-firewall` (and friends) to the prplOS build, re-run Task 3's probe, then re-enable Phase 2, Phase 4, UC-04, and Task 26 in a separate plan revision.
 
 ---
 
