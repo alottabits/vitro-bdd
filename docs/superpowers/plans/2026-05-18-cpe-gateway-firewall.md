@@ -10,6 +10,27 @@
 
 ---
 
+## 📌 Scope addendum (2026-05-18) — UCI-only
+
+The Phase 0 TR-181 capability probe (see `examples/cpe-gateway/docs/prplos-tr069-capability-probe.md`) established that the prplOS 4.0.3 image on the testbed RPi does **not** expose `Device.Firewall.*`, `Device.NAT.PortMapping.*`, `Device.IP.*`, `Device.WiFi.*`, or any `Device.X_PRPL_*` vendor extensions. iCWMPD is installed and informing, but the `tr181-firewall` / `tr181-nat` / `tr181-ip-*` ambiorix data-model packages are absent from the build. Adding them requires rebuilding the prplOS image (sideloading was deferred as out of scope for this iteration).
+
+**Net effect on this plan — UCI-only scope:**
+
+| Plan area | Status |
+|---|---|
+| Phase 4 — `Tr069Firewall` impl (Tasks 21–23) | **Deferred.** Replace with a single "deferred — see probe report" stub task. The whole `_Tr069Impls` namespace + the `tr069` route on the CPE driver are dropped from Phase 3 (Task 15). |
+| Phase 7 — UC-CPE-FW-02 / UC-CPE-FW-03 | Keep both, **drop the `tr069` row** from each Scenario Outline's `Examples:` table. Single channel (`uci`) only. |
+| Phase 7 — UC-CPE-FW-04 (cross-channel parity) | **Deferred.** Replace Task 30 with a deferred-marker doc. No `.feature` file is written for v1. |
+| Phase 8 — `parity_steps.py` (Task 36) | **Deferred.** Not needed without UC-04. |
+| Phase 8 — `firewall_steps.py` (Tasks 34/35) | Keep the `pick_route(cpe, channel)` helper for shape (single legal channel `"uci"`); drop the `tr069` dispatch paths. |
+| Phase 7 — UC-CPE-FW-05 (reboot persistence via TR-069) | **Viable as-is.** `Reboot` is a CWMP RPC implemented by the CWMP daemon itself, not by a data-model plugin — works on this image. |
+| Phase 2 — `GenieacsAcs` + `Tr069Server` impls (Tasks 9–14) | **Viable as-is.** AcsDevice archetype satisfaction and the `Reboot` RPC are still exercised by UC-05; the unused CWMP RPCs stay implemented for completeness because the Protocol surface requires them. |
+| Phase 9/10 expected scenario counts | 7 → **4** (UC-01 ×1 + UC-02-uci ×1 + UC-03-uci ×1 + UC-05 ×1). README in Task 41 must note the UCI-only scope and link to the probe report. |
+
+The TR-069 firewall route is a follow-up — add `tr181-firewall` to the prplOS build, re-run Task 3's probe, then re-enable Phase 4 and UC-04 in a separate plan revision.
+
+---
+
 ## File Structure
 
 All paths relative to the `vitro-bdd` repo root unless prefixed with `testprotocols/`.
