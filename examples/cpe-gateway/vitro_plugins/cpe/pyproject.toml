@@ -1,0 +1,17 @@
+[project]
+name = "vitro-cpe"
+version = "0.1.0"
+description = "Vitro plugin for CPE gateway firewall testing (RPi prplOS, console-driven)"
+requires-python = ">=3.11"
+dependencies = [
+    "vitro",
+    "testprotocols",
+    "pexpect>=4.9",
+]
+
+[project.entry-points."vitro"]
+cpe = "cpe_plugin"
+
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
