@@ -1,0 +1,34 @@
+{
+  "cpe-gateway": {
+    "devices": [
+      {
+        "name": "cpe",
+        "type": "linux_cpe",
+        "connection_type": "local_cmd",
+        "conn_cmd": ["picocom -b 115200 /dev/ttyUSB0"],
+        "lan_iface": "br-lan",
+        "wan_iface": "eth1",
+        "cwmp_device_id": "00E04C-RPi4prplOS-1000000045048244"
+      },
+      {
+        "name": "wan",
+        "type": "linux_wan_server",
+        "connection_type": "authenticated_ssh",
+        "ipaddr": "192.168.55.10",
+        "port": 22,
+        "username": "root",
+        "password": "bigfoot1",
+        "ipv4_addr": "172.25.1.2"
+      },
+      {
+        "name": "lan",
+        "type": "linux_lan_client",
+        "connection_type": "authenticated_ssh",
+        "ipaddr": "192.168.55.8",
+        "port": 22,
+        "username": "root",
+        "password": "bigfoot1"
+      }
+    ]
+  }
+}
