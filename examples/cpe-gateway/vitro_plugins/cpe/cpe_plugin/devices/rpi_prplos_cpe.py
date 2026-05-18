@@ -31,11 +31,13 @@ Boot orchestration (Tasks 16–20 fill in the bodies):
 from __future__ import annotations
 
 import logging
+import time
 from argparse import Namespace
 from typing import ClassVar
 
 from vitro import hookimpl
 from vitro.devices.base_devices.vitro_device import VitroDevice
+from vitro.exceptions import DeviceNotFoundError
 from vitro.libraries.vitro_pexpect import VitroPexpect
 
 from . import _linux_iface as _iface
@@ -43,6 +45,14 @@ from ._connect import close_console, open_console
 from .impls.uci import UciFirewall, UciFirewallZones
 
 logger = logging.getLogger(__name__)
+
+# Time budget for the CPE to register with the ACS after a reboot.
+# Composed of: (a) CPE shutdown + boot to userspace (~30s typical),
+# (b) network up + DHCP lease on WAN (~5-15s), (c) iCWMPD init + first
+# Inform (~10-20s). The 240s ceiling matches a defensible production
+# SLO and gives slack for a slow boot.
+_ACS_REG_TIMEOUT_S: int = 240
+_ACS_REG_POLL_S: int = 5
 
 
 class _NotImplementedStub:
@@ -108,17 +118,31 @@ class RpiPrplosCpe(VitroDevice):
         """Full boot: open console, then make sure the CPE is registered
         with the ACS, rebooting via the console if not.
 
-        The reboot-on-stale-registration logic (Task 15 reminder in the
-        task tracker) is implemented in Phase 3 Task 20; for now the
-        boot hook just opens the console so plugin discovery works.
+        Degrades gracefully if no ACS is in the inventory — the test
+        runner can still drive the CPE via UCI; scenarios that need
+        ACS-side state will fail with their own DeviceNotFoundError.
         """
         self._console = open_console(
             self._config, self._cmdline_args, name=self.device_name
         )
         logger.info("%s booted (console open via picocom)", self.device_name)
-        # TODO Task 20: look up ACS via device_manager, list_cpes(),
-        # reboot via `execute_command("reboot")` if our cwmp_device_id
-        # isn't in the list, then wait for the Boot Inform.
+
+        # Look up the ACS — None if the inventory has no `linux_acs` entry
+        # (we're in the optional / live-demo configuration, not full e2e).
+        try:
+            # Local import to avoid circular plugin-load issues during
+            # plugin discovery time.
+            from testprotocols.devices.infra import AcsDevice
+            acs = device_manager.get_device_by_type(AcsDevice)
+        except DeviceNotFoundError:
+            logger.warning(
+                "%s: no ACS in inventory; skipping ACS-registration check. "
+                "Scenarios needing ACS state will fail explicitly.",
+                self.device_name,
+            )
+            return
+
+        self._wait_for_acs_registration(acs)
 
     @hookimpl(tryfirst=True)
     def vitro_skip_boot(self, config, cmdline_args, device_manager) -> None:
@@ -132,6 +156,47 @@ class RpiPrplosCpe(VitroDevice):
             self._config, self._cmdline_args, name=self.device_name
         )
         logger.info("%s skip-boot (console open; no reboot/registration check)", self.device_name)
+
+    def _wait_for_acs_registration(self, acs) -> None:
+        """Poll the ACS for our cwmp_device_id; reboot via console if missing.
+
+        Strategy:
+        1. Ask the ACS for its CPE list. If we're in it → done.
+        2. If not, issue `reboot` via the picocom console. The serial
+           console survives the RPi reboot (USB adapter doesn't go away;
+           TX/RX just go silent during boot).
+        3. Poll the ACS every _ACS_REG_POLL_S seconds. Give up after
+           _ACS_REG_TIMEOUT_S and raise TimeoutError so the session
+           fails loudly rather than running scenarios against an
+           unreachable CPE.
+        """
+        cid = self._cwmp_id
+        if cid in acs.tr069_server.list_cpes():
+            logger.info("%s: already registered with ACS as %s", self.device_name, cid)
+            return
+
+        logger.warning(
+            "%s: not yet registered with ACS (cwmp_id=%s); issuing reboot via console",
+            self.device_name,
+            cid,
+        )
+        self._console.execute_command("reboot")
+
+        deadline = time.monotonic() + _ACS_REG_TIMEOUT_S
+        while time.monotonic() < deadline:
+            time.sleep(_ACS_REG_POLL_S)
+            if cid in acs.tr069_server.list_cpes():
+                logger.info(
+                    "%s: registered with ACS as %s (took ~%.0fs after reboot)",
+                    self.device_name,
+                    cid,
+                    _ACS_REG_TIMEOUT_S - (deadline - time.monotonic()),
+                )
+                return
+        raise TimeoutError(
+            f"{self.device_name}: CPE did not register with the ACS "
+            f"as {cid!r} within {_ACS_REG_TIMEOUT_S}s after a reboot"
+        )
 
     @hookimpl
     def vitro_device_configure(self, config, cmdline_args, device_manager) -> None:
