@@ -242,6 +242,7 @@ class RpiPrplosCpe(VitroDevice):
                     status.last_boot_time.isoformat(timespec="seconds"),
                     reboot_issued_at.isoformat(timespec="seconds"),
                 )
+                self._activate_console_post_reboot()
                 return
             time.sleep(_ACS_REG_POLL_S)
         raise TimeoutError(
@@ -249,6 +250,43 @@ class RpiPrplosCpe(VitroDevice):
             f"to the ACS (no last_boot_time > {reboot_issued_at.isoformat()}) "
             f"within {_ACS_REG_TIMEOUT_S}s"
         )
+
+    def _activate_console_post_reboot(self) -> None:
+        """Advance the prplOS console past "Please press Enter to activate".
+
+        After a reboot, iCWMPD comes up early (which is why our Boot
+        Inform check passes), but the *shell* on /dev/ttyAMA0 sits at
+        a "Please press Enter to activate this console" prompt until
+        any input arrives. Without nudging it, the first user command
+        through ``cpe.execute_command(...)`` would be silently consumed
+        as the "Enter" trigger — its text eaten by the activate prompt
+        instead of executed as a shell command. The visible symptom is
+        a wave of buffered kernel-boot output streaming out only when
+        the user finally calls something, which can look misleadingly
+        like a fresh reboot was triggered by that call.
+
+        We send a bare newline (the Enter), drain the buffered
+        kernel-boot output by expecting the shell prompt, then re-apply
+        the terminal settings (lost across the reboot). Best-effort: a
+        failure here doesn't fail bring-up, but logs a warning so the
+        next-command-is-eaten symptom is debuggable.
+        """
+        if self._console is None:
+            return
+        try:
+            self._console.sendline("")  # the "Enter" to activate the console
+            self._console.expect(self._console._shell_prompt, timeout=15)
+            self._console.execute_command("stty columns 400; export TERM=xterm")
+            logger.info(
+                "%s: post-reboot console activated; shell prompt is ready",
+                self.device_name,
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "%s: post-reboot console activation failed (%s); the next "
+                "user command may be consumed by 'Press Enter to activate'",
+                self.device_name, exc,
+            )
 
     @hookimpl
     def vitro_device_configure(self, config, cmdline_args, device_manager) -> None:

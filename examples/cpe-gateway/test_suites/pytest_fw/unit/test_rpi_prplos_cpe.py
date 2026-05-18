@@ -224,6 +224,56 @@ def test_boot_hook_does_not_declare_success_against_stale_record(monkeypatch):
             )
 
 
+def test_boot_hook_activates_console_after_successful_reboot(monkeypatch):
+    """After re-registration is confirmed, the boot hook must nudge the
+    prplOS console past 'Please press Enter to activate this console'
+    so the next execute_command isn't silently eaten."""
+    from datetime import datetime, timedelta, timezone
+    from unittest.mock import MagicMock, patch
+    from cpe_plugin.devices import rpi_prplos_cpe
+
+    driver, console = _booted_driver()
+
+    fixed_now = datetime(2026, 5, 18, 16, 0, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(
+        rpi_prplos_cpe, "datetime",
+        type("FakeDT", (), {"now": staticmethod(lambda *_a, **_k: fixed_now)}),
+    )
+
+    acs = MagicMock()
+    acs.tr069_server.get_cpe_connection_status.return_value = _status(
+        last_boot=fixed_now + timedelta(seconds=60),
+    )
+    device_manager = MagicMock()
+    device_manager.get_device_by_type.return_value = acs
+
+    monkeypatch.setattr(rpi_prplos_cpe.time, "sleep", lambda *_a, **_k: None)
+
+    with patch.object(rpi_prplos_cpe, "open_console", return_value=console):
+        driver._console = None
+        driver.vitro_device_boot(
+            config=driver._config,
+            cmdline_args=driver._cmdline_args,
+            device_manager=device_manager,
+        )
+
+    # An Enter (empty sendline) was sent to wake the activate-console prompt.
+    # _booted_driver()'s console is a MagicMock so sendline is recorded.
+    sendline_calls = [c for c in console.sendline.call_args_list if c.args == ("",)]
+    assert len(sendline_calls) >= 1, (
+        "boot hook should have sent a newline to advance past "
+        "'Please press Enter to activate this console'"
+    )
+    # And it expected the shell prompt to come back
+    assert console.expect.called
+    # And it re-applied the lost terminal settings
+    stty_calls = [
+        c for c in console.execute_command.call_args_list
+        if "stty" in c.args[0]
+    ]
+    assert len(stty_calls) >= 1, "boot hook should re-apply stty after reboot"
+
+
 def test_boot_hook_works_for_first_time_cpe_without_prior_record(monkeypatch):
     """First-time CPE: no prior record (last_boot_time None at first
     poll) — the timestamp-based comparison still works because once
