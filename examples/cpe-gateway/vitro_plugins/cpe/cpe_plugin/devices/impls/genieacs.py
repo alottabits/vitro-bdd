@@ -15,42 +15,252 @@ Methods that are unimplemented in the boardfarm reference (GPA, SPA,
 FactoryReset, GetRPCMethods) stay ``NotImplementedError`` with a clear
 message; AddObject / DelObject / GPN we implement here because the
 demo's "Python access to the CPE via the ACS" story needs them.
-
-Tasks 10–13 of the plan fill in the bodies; this file is the Task 9
-skeleton — enough stub surface for ``isinstance(driver, AcsDevice)``
-to pass.
 """
 
 from __future__ import annotations
 
+import json
+import logging
+import time
+from datetime import datetime, timedelta, timezone
+from time import time as time_now
 from typing import Any
+from urllib.parse import quote, urlencode, urljoin
+
+import httpx
 
 from testprotocols.models.tr069 import CpeConnectionStatus
 
+logger = logging.getLogger(__name__)
+
+# Default per-request timeout for NBI calls (seconds). Mirrors boardfarm's
+# _DEFAULT_TIMEOUT = 60 * 2.
+_DEFAULT_TIMEOUT = 120
+
+# Delay after a connection-request POST before reading the device record back.
+# Without this the GET races the CPE's response to the connection-request and
+# returns the pre-RPC state. Boardfarm uses 3.0s; we keep the same.
+_POST_TASK_SETTLE_S = 3.0
+
 
 class GenieacsTr069Server:
-    """Implements ``testprotocols.tr069_server.Tr069Server`` over the GenieACS NBI."""
+    """Implements ``testprotocols.tr069_server.Tr069Server`` over the GenieACS NBI.
+
+    The CPE id can be passed explicitly to every method; if omitted we
+    fall back to ``self._default_cpe_id`` (set by the parent device's
+    boot hook from the ``cwmp_device_id`` inventory field on the CPE).
+    """
 
     def __init__(self, device: Any) -> None:
         self._device = device
+        self._default_cpe_id: str | None = None
+        self._client: httpx.Client | None = None
 
-    # ---- CWMP RPCs (Task 10) -----------------------------------------
+    # ------------------------------------------------------------------
+    # HTTP client + helpers (ported from boardfarm's _request_get/_request_post)
+    # ------------------------------------------------------------------
+
+    @property
+    def _base_url(self) -> str:
+        # Set on the parent device in __init__; never None at call time.
+        return self._device._acs_url
+
+    @property
+    def client(self) -> httpx.Client:
+        if self._client is None:
+            self._client = httpx.Client(timeout=_DEFAULT_TIMEOUT)
+        return self._client
+
+    def close(self) -> None:
+        if self._client is not None:
+            self._client.close()
+            self._client = None
+
+    def _resolve_cpe_id(self, cpe_id: str | None) -> str:
+        cid = cpe_id if cpe_id is not None else self._default_cpe_id
+        if not cid:
+            raise ValueError("cpe_id is required (none provided and no default set)")
+        return cid
+
+    def _post_task(
+        self,
+        cpe_id: str,
+        body: dict[str, Any],
+        timeout: int | None = None,
+    ) -> Any:
+        """POST a task to GenieACS's /devices/{id}/tasks endpoint.
+
+        The trailing ``?connection_request=`` query (note the equals sign)
+        tells GenieACS to fire a connection-request to the CPE immediately
+        so the task executes on the current session, not the next periodic
+        Inform. Matches boardfarm's _request_post conn_request=True path.
+        """
+        url = urljoin(
+            self._base_url,
+            f"/devices/{quote(cpe_id)}/tasks?connection_request=",
+        )
+        try:
+            resp = self.client.post(url, json=body, timeout=timeout or _DEFAULT_TIMEOUT)
+            resp.raise_for_status()
+        except httpx.HTTPStatusError as exc:
+            body_preview = exc.response.text[:200] if exc.response is not None else ""
+            logger.error(
+                "GenieACS task POST failed: %s %s — %s",
+                exc.response.status_code if exc.response is not None else "?",
+                url,
+                body_preview,
+            )
+            raise ConnectionError(f"GenieACS task POST {url}: {exc}") from exc
+        except (httpx.ConnectError, httpx.HTTPError) as exc:
+            raise ConnectionError(f"GenieACS task POST {url}: {exc}") from exc
+        try:
+            return resp.json()
+        except ValueError:
+            return None
+
+    def _get_json(self, path: str, timeout: int | None = None) -> Any:
+        """GET a GenieACS NBI endpoint and return parsed JSON.
+
+        Caller is responsible for URL-quoting any path segments. ``path``
+        is treated relative to the NBI base URL.
+        """
+        url = urljoin(self._base_url, path)
+        try:
+            resp = self.client.get(url, timeout=timeout or _DEFAULT_TIMEOUT)
+            resp.raise_for_status()
+        except (httpx.ConnectError, httpx.HTTPError) as exc:
+            raise ConnectionError(f"GenieACS GET {url}: {exc}") from exc
+        return resp.json()
+
+    @staticmethod
+    def _flatten_device_doc(doc: dict[str, Any]) -> dict[str, dict[str, Any]]:
+        """Flatten a GenieACS device document to {full.path: leaf_dict}.
+
+        GenieACS 1.2+ returns parameters as a nested tree under the
+        ``Device`` key. Each leaf is a dict with ``_value`` / ``_type`` /
+        ``_timestamp`` / ``_writable`` keys; intermediate objects have
+        ``_object: True``. We walk the tree and emit dotted-path keys
+        for the leaves so callers can look up by TR-181 path directly.
+        """
+        out: dict[str, dict[str, Any]] = {}
+
+        def _walk(prefix: str, node: dict[str, Any]) -> None:
+            for k, v in node.items():
+                if k.startswith("_"):
+                    continue
+                if isinstance(v, dict):
+                    if "_value" in v or "_type" in v:
+                        out[prefix + k if prefix else k] = v
+                    else:
+                        _walk(f"{prefix}{k}.", v)
+
+        if "Device" in doc:
+            _walk("Device.", doc["Device"])
+        return out
+
+    # ------------------------------------------------------------------
+    # CWMP RPCs (Task 10 — core)
+    # ------------------------------------------------------------------
+
     def GPV(self, param, timeout=None, cpe_id=None):
-        raise NotImplementedError("Task 10")
+        """GetParameterValues: POST a getParameterValues task, then read back.
+
+        Ports boardfarm's GPV: posts the task with connection_request so
+        the CPE responds immediately, waits a few seconds for the values
+        to land in the device record, then GETs /devices?query=...&projection=...
+        and converts to the {key, value, type} triples the Tr069Server
+        Protocol declares as the return shape.
+        """
+        cid = self._resolve_cpe_id(cpe_id)
+        params = [param] if isinstance(param, str) else list(param)
+
+        self._post_task(
+            cid,
+            {"name": "getParameterValues", "parameterNames": params},
+            timeout=timeout,
+        )
+
+        # Race-window the boardfarm reference also accepts: the GET can
+        # arrive before the CPE's response to connection-request lands in
+        # Mongo. Sleep briefly to let the values settle.
+        time.sleep(_POST_TASK_SETTLE_S)
+
+        query = quote(json.dumps({"_id": cid}), safe="")
+        projection = ",".join(params)
+        doc_list = self._get_json(
+            f"/devices?query={query}&projection={quote(projection, safe=',.')}",
+            timeout=timeout,
+        )
+        if not doc_list:
+            return []
+        flat = self._flatten_device_doc(doc_list[0])
+        out: list[dict[str, Any]] = []
+        for name in params:
+            leaf = flat.get(name)
+            if leaf is None:
+                continue
+            out.append({
+                "key": name,
+                "value": leaf.get("_value"),
+                "type": leaf.get("_type", ""),
+            })
+        return out
 
     def SPV(self, param_value, timeout=None, cpe_id=None) -> int:
-        raise NotImplementedError("Task 10")
+        """SetParameterValues. Returns 0 on success, 1 on empty response (boardfarm convention)."""
+        cid = self._resolve_cpe_id(cpe_id)
 
-    def AddObject(self, param, param_key="", cpe_id=None):
-        raise NotImplementedError("Task 10")
+        # boardfarm encodes either {"name": value, ...} or [{"name": value}, ...]
+        # as [[name, value], ...] tuples in the GenieACS task body.
+        pairs: list[list[Any]] = []
+        if isinstance(param_value, dict):
+            for k, v in param_value.items():
+                pairs.append([k, v])
+        else:
+            for item in param_value:
+                if isinstance(item, dict):
+                    for k, v in item.items():
+                        pairs.append([k, v])
 
-    def DelObject(self, param, param_key="", cpe_id=None):
-        raise NotImplementedError("Task 10")
+        resp = self._post_task(
+            cid,
+            {"name": "setParameterValues", "parameterValues": pairs},
+            timeout=timeout,
+        )
+        return 0 if resp else 1
 
-    def Reboot(self, CommandKey="reboot", cpe_id=None):
-        raise NotImplementedError("Task 10")
+    def AddObject(self, param: str, param_key: str = "", cpe_id=None):
+        """AddObject: POST {"name": "addObject", "objectName": param}.
 
-    # ---- CWMP RPCs (Task 11) -----------------------------------------
+        param_key is accepted for protocol parity with the CWMP RPC but
+        ignored by GenieACS (the NBI doesn't expose it; assignment of
+        the new instance number is server-side).
+        """
+        cid = self._resolve_cpe_id(cpe_id)
+        resp = self._post_task(cid, {"name": "addObject", "objectName": param})
+        return resp if isinstance(resp, list) else [resp] if resp else []
+
+    def DelObject(self, param: str, param_key: str = "", cpe_id=None):
+        """DeleteObject: POST {"name": "deleteObject", "objectName": param}."""
+        cid = self._resolve_cpe_id(cpe_id)
+        resp = self._post_task(cid, {"name": "deleteObject", "objectName": param})
+        return resp if isinstance(resp, list) else [resp] if resp else []
+
+    def Reboot(self, CommandKey: str = "reboot", cpe_id=None):
+        """Reboot RPC. CommandKey is included in the task body (boardfarm parity)."""
+        cid = self._resolve_cpe_id(cpe_id)
+        self._post_task(
+            cid,
+            {"name": "reboot", "commandKey": CommandKey},
+            timeout=30,
+        )
+        logger.info("Reboot task queued for CPE %s (CommandKey=%s)", cid, CommandKey)
+        return []
+
+    # ------------------------------------------------------------------
+    # CWMP RPCs (Task 11 — remaining)
+    # ------------------------------------------------------------------
+
     def GPA(self, param: str, cpe_id=None):
         raise NotImplementedError(
             "GPA: not implemented in the boardfarm reference; add when needed"
@@ -76,7 +286,7 @@ class GenieacsTr069Server:
     def GPN(self, param: str, next_level: bool, timeout=None, cpe_id=None):
         raise NotImplementedError("Task 11")
 
-    def ScheduleInform(self, CommandKey="Test", DelaySeconds=20, cpe_id=None):
+    def ScheduleInform(self, CommandKey: str = "Test", DelaySeconds: int = 20, cpe_id=None):
         raise NotImplementedError("Task 11")
 
     def GetRPCMethods(self, cpe_id=None):
@@ -103,7 +313,10 @@ class GenieacsTr069Server:
     def provision_cpe_via_tr069(self, tr069provision_api_list, cpe_id):
         raise NotImplementedError("Task 11")
 
-    # ---- ACS-side state (Task 12) ------------------------------------
+    # ------------------------------------------------------------------
+    # ACS-side state (Task 12)
+    # ------------------------------------------------------------------
+
     def list_cpes(self, criteria=None):
         raise NotImplementedError("Task 12")
 
