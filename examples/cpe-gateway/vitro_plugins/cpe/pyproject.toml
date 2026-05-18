@@ -11,7 +11,11 @@ dependencies = [
 ]
 
 [project.entry-points."vitro"]
-cpe = "cpe_plugin"
+# Entry-point name MUST differ from every `device.name` in inventory.json:
+# vitro's device_manager.register_device uses device_name as the pluggy
+# plugin name, and pluggy enforces global uniqueness. With an entry-point
+# named "cpe" you'd collide with an inventory device also named "cpe".
+vitro-cpe-plugin = "cpe_plugin"
 
 [build-system]
 requires = ["setuptools>=68.0"]
