@@ -14,7 +14,27 @@ in this scope.
 
 from __future__ import annotations
 
+import re
 from typing import Any
+
+from testprotocols.models.firewall import FirewallRule
+
+# Map abstract FirewallRule.chain identifiers to UCI src/dest zone pairs.
+# The "wan-lan" chain means src=wan, dest=lan (WAN-originated traffic
+# towards the LAN). Adjust if a CPE rebuild changes the default zones.
+_CHAIN_SRC_DEST: dict[str, tuple[str, str]] = {
+    "wan-lan": ("wan", "lan"),
+    "lan-wan": ("lan", "wan"),
+}
+
+# FirewallRule.action ↔ UCI target value.
+_ACTION_TO_UCI: dict[str, str] = {
+    "allow":  "ACCEPT",
+    "deny":   "DROP",
+    "reject": "REJECT",
+    "log":    "LOG",
+}
+_UCI_TO_ACTION = {v: k for k, v in _ACTION_TO_UCI.items()}
 
 
 class UciFirewall:
@@ -29,27 +49,111 @@ class UciFirewall:
     def __init__(self, device: Any) -> None:
         self._device = device
 
+    # ---- internal helpers -------------------------------------------
+    def _exec(self, cmd: str) -> str:
+        return self._device.execute_command(cmd)
+
+    def _commit_and_reload(self) -> None:
+        self._exec("uci commit firewall")
+        self._exec("fw4 reload")
+
     # ---- PacketFilter surface (Task 16) ------------------------------
-    def add_rule(self, chain, rule, position=None):
-        raise NotImplementedError("Task 16")
+    def add_rule(self, chain: str, rule: FirewallRule, position=None) -> None:
+        """Add a packet-filter rule to a UCI chain.
 
-    def list_rules(self, chain):
-        raise NotImplementedError("Task 16")
+        ``chain`` is the abstract "wan-lan" / "lan-wan" identifier; it
+        maps to UCI src/dest zone fields via _CHAIN_SRC_DEST. Wildcard
+        fields (src_cidr=0.0.0.0/0, dst_cidr=0.0.0.0/0, dst_port='any',
+        protocol='any') are omitted so the resulting `uci show firewall`
+        output stays clean.
+        """
+        src, dest = _CHAIN_SRC_DEST.get(chain, (chain, ""))
+        target = _ACTION_TO_UCI.get(rule.action, rule.action.upper())
 
-    def get_rule(self, chain, name):
-        raise NotImplementedError("Task 16")
+        self._exec("uci add firewall rule")
+        self._exec(f"uci set firewall.@rule[-1].name='{rule.name}'")
+        self._exec(f"uci set firewall.@rule[-1].src='{src}'")
+        if dest:
+            self._exec(f"uci set firewall.@rule[-1].dest='{dest}'")
+        if rule.src_cidr and rule.src_cidr != "0.0.0.0/0":
+            self._exec(f"uci set firewall.@rule[-1].src_ip='{rule.src_cidr}'")
+        if rule.dst_cidr and rule.dst_cidr != "0.0.0.0/0":
+            self._exec(f"uci set firewall.@rule[-1].dest_ip='{rule.dst_cidr}'")
+        if rule.dst_port and rule.dst_port != "any":
+            self._exec(f"uci set firewall.@rule[-1].dest_port='{rule.dst_port}'")
+        if rule.protocol and rule.protocol != "any":
+            self._exec(f"uci set firewall.@rule[-1].proto='{rule.protocol}'")
+        self._exec(f"uci set firewall.@rule[-1].target='{target}'")
+        self._commit_and_reload()
 
-    def remove_rule(self, chain, name):
-        raise NotImplementedError("Task 16")
+    def list_rules(self, chain: str) -> list[FirewallRule]:
+        """Parse `uci show firewall` and return FirewallRule per `=rule` section.
 
-    def flush_chain(self, chain):
-        raise NotImplementedError("Task 16")
+        The ``chain`` argument is not used for filtering: prplOS / UCI
+        doesn't store the chain on the rule object — chain comes from
+        the src/dest zones. For now we return every rule and let
+        callers filter; revisit if a UC actually needs per-chain reads.
+        """
+        out = self._exec("uci show firewall")
+        section_re = re.compile(r"^firewall\.(\w+)=rule$", re.MULTILINE)
+        attrs_re   = re.compile(r"^firewall\.(\w+)\.(\w+)='([^']*)'$", re.MULTILINE)
 
-    def set_default_policy(self, chain, policy):
-        raise NotImplementedError("Task 16")
+        sections = section_re.findall(out)
+        attrs: dict[tuple[str, str], str] = {
+            (s, k): v for s, k, v in attrs_re.findall(out)
+        }
 
-    def get_default_policy(self, chain):
-        raise NotImplementedError("Task 16")
+        return [
+            FirewallRule(
+                name=attrs.get((s, "name"), ""),
+                action=_UCI_TO_ACTION.get(attrs.get((s, "target"), ""), "deny"),
+                protocol=attrs.get((s, "proto"), "any"),
+                src_cidr=attrs.get((s, "src_ip"), "0.0.0.0/0"),
+                dst_cidr=attrs.get((s, "dest_ip"), "0.0.0.0/0"),
+                dst_port=attrs.get((s, "dest_port"), "any"),
+            )
+            for s in sections
+        ]
+
+    def get_rule(self, chain: str, name: str) -> FirewallRule:
+        for r in self.list_rules(chain):
+            if r.name == name:
+                return r
+        raise KeyError(name)
+
+    def remove_rule(self, chain: str, name: str) -> None:
+        """Find the section whose .name=='<name>' and `uci delete` it."""
+        out = self._exec("uci show firewall")
+        m = re.search(
+            rf"^firewall\.(\w+)\.name='{re.escape(name)}'$",
+            out,
+            re.MULTILINE,
+        )
+        if not m:
+            raise KeyError(name)
+        section = m.group(1)
+        self._exec(f"uci delete firewall.{section}")
+        self._commit_and_reload()
+
+    def flush_chain(self, chain: str) -> None:
+        for rule in self.list_rules(chain):
+            if rule.name:
+                self.remove_rule(chain, rule.name)
+
+    def set_default_policy(self, chain: str, policy: str) -> None:
+        """`uci set firewall.@defaults[0].<chain>='<policy>'`.
+
+        ``chain`` here is the UCI defaults attribute name ('input',
+        'output', 'forward') — not one of the wan-lan/lan-wan abstract
+        identifiers used by add_rule. Per testprotocols.packet_filter,
+        the same method name covers both; the policy applies to a UCI
+        defaults attribute.
+        """
+        self._exec(f"uci set firewall.@defaults[0].{chain}='{policy}'")
+        self._commit_and_reload()
+
+    def get_default_policy(self, chain: str) -> str:
+        return self._exec(f"uci get firewall.@defaults[0].{chain}").strip()
 
     def get_rule_counters(self, chain, name):
         raise NotImplementedError("Task 18 — counters; deferred unless a UC needs them")

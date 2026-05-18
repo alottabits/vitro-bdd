@@ -1,0 +1,233 @@
+"""Unit tests for UciFirewall (and later UciFirewallZones).
+
+Mocks ``device.execute_command`` to assert the UCI command sequences
+the firewall helpers emit on the prplOS serial console.
+"""
+
+from unittest.mock import MagicMock
+
+import pytest
+
+from testprotocols.models.firewall import FirewallRule
+
+
+def _rule(**kw):
+    """Build a FirewallRule with sensible defaults so tests stay terse."""
+    base = dict(
+        name="r",
+        action="deny",
+        protocol="tcp",
+        src_cidr="0.0.0.0/0",
+        dst_cidr="0.0.0.0/0",
+        dst_port="any",
+    )
+    base.update(kw)
+    return FirewallRule(**base)
+
+
+def _fw(execute_returns=""):
+    """Return a (mock_device, UciFirewall) pair."""
+    from cpe_plugin.devices.impls.uci import UciFirewall
+
+    device = MagicMock()
+    if isinstance(execute_returns, list):
+        device.execute_command.side_effect = execute_returns
+    else:
+        device.execute_command.return_value = execute_returns
+    return device, UciFirewall(device)
+
+
+def _cmds(device):
+    """All execute_command commands as a flat list of strings."""
+    return [c.args[0] for c in device.execute_command.call_args_list]
+
+
+# ---------------------------------------------------------------------------
+# add_rule
+# ---------------------------------------------------------------------------
+
+
+def test_add_rule_runs_uci_add_set_and_reloads_fw4():
+    device, fw = _fw()
+    fw.add_rule(
+        "wan-lan",
+        _rule(name="block-foo", action="deny", src_cidr="10.0.0.5/32"),
+    )
+
+    cmds = _cmds(device)
+    assert "uci add firewall rule" in cmds
+    assert "uci set firewall.@rule[-1].name='block-foo'" in cmds
+    assert "uci set firewall.@rule[-1].target='DROP'" in cmds
+    assert "uci set firewall.@rule[-1].src_ip='10.0.0.5/32'" in cmds
+    assert "uci commit firewall" in cmds
+    assert "fw4 reload" in cmds
+
+
+def test_add_rule_maps_chain_to_uci_src_dest():
+    device, fw = _fw()
+    fw.add_rule("wan-lan", _rule(name="x", action="allow"))
+
+    cmds = _cmds(device)
+    # wan-lan ⇒ src='wan', dest='lan'
+    assert "uci set firewall.@rule[-1].src='wan'" in cmds
+    assert "uci set firewall.@rule[-1].dest='lan'" in cmds
+    # ACTION maps allow -> ACCEPT
+    assert "uci set firewall.@rule[-1].target='ACCEPT'" in cmds
+
+
+def test_add_rule_includes_protocol_and_dst_port_when_specified():
+    device, fw = _fw()
+    fw.add_rule(
+        "lan-wan",
+        _rule(
+            name="block-ssh-egress",
+            action="reject",
+            protocol="tcp",
+            src_cidr="192.168.100.50/32",
+            dst_port="22",
+        ),
+    )
+
+    cmds = _cmds(device)
+    assert "uci set firewall.@rule[-1].src='lan'" in cmds
+    assert "uci set firewall.@rule[-1].dest='wan'" in cmds
+    assert "uci set firewall.@rule[-1].proto='tcp'" in cmds
+    assert "uci set firewall.@rule[-1].dest_port='22'" in cmds
+    assert "uci set firewall.@rule[-1].target='REJECT'" in cmds
+
+
+def test_add_rule_skips_optional_fields_with_default_wildcard_values():
+    """src_cidr=0.0.0.0/0, dst_cidr=0.0.0.0/0, dst_port='any', proto='any'
+    are wildcards — UCI doesn't need them set explicitly (omitting yields
+    the default of 'any'). Keeps the rule cleaner in `uci show firewall`."""
+    device, fw = _fw()
+    fw.add_rule("wan-lan", _rule(name="open", protocol="any", dst_port="any"))
+
+    cmds = _cmds(device)
+    assert not any("src_ip=" in c for c in cmds)
+    assert not any("dest_ip=" in c for c in cmds)
+    assert not any("dest_port=" in c for c in cmds)
+    assert not any("proto='any'" in c for c in cmds)
+
+
+# ---------------------------------------------------------------------------
+# list_rules
+# ---------------------------------------------------------------------------
+
+
+def test_list_rules_parses_uci_show_output():
+    device, fw = _fw(
+        "firewall.cfg032=rule\n"
+        "firewall.cfg032.name='block-foo'\n"
+        "firewall.cfg032.src='wan'\n"
+        "firewall.cfg032.src_ip='10.0.0.5/32'\n"
+        "firewall.cfg032.target='DROP'\n"
+        "firewall.cfg045=rule\n"
+        "firewall.cfg045.name='allow-bar'\n"
+        "firewall.cfg045.target='ACCEPT'\n"
+    )
+    rules = fw.list_rules("wan-lan")
+
+    names = sorted(r.name for r in rules)
+    assert names == ["allow-bar", "block-foo"]
+
+    block_foo = next(r for r in rules if r.name == "block-foo")
+    assert block_foo.action == "deny"  # DROP -> deny (inverse of _ACTION_MAP)
+    assert block_foo.src_cidr == "10.0.0.5/32"
+
+
+def test_list_rules_returns_empty_list_when_no_rules():
+    device, fw = _fw(
+        "firewall.cfg100=defaults\n"
+        "firewall.cfg100.input='ACCEPT'\n"
+    )
+    assert fw.list_rules("wan-lan") == []
+
+
+# ---------------------------------------------------------------------------
+# get_rule / remove_rule / flush_chain
+# ---------------------------------------------------------------------------
+
+
+def test_get_rule_returns_matching_rule():
+    device, fw = _fw(
+        "firewall.cfg001=rule\nfirewall.cfg001.name='wanted'\n"
+        "firewall.cfg001.target='DROP'\n"
+        "firewall.cfg002=rule\nfirewall.cfg002.name='other'\n"
+        "firewall.cfg002.target='ACCEPT'\n"
+    )
+    rule = fw.get_rule("wan-lan", "wanted")
+    assert rule.name == "wanted"
+    assert rule.action == "deny"
+
+
+def test_get_rule_raises_keyerror_when_missing():
+    device, fw = _fw(
+        "firewall.cfg001=rule\nfirewall.cfg001.name='other'\n"
+        "firewall.cfg001.target='ACCEPT'\n"
+    )
+    with pytest.raises(KeyError):
+        fw.get_rule("wan-lan", "missing")
+
+
+def test_remove_rule_deletes_by_section_name():
+    device, fw = _fw([
+        "firewall.cfg032=rule\nfirewall.cfg032.name='block-foo'\n",  # uci show
+        "",  # uci delete
+        "",  # uci commit
+        "",  # fw4 reload
+    ])
+    fw.remove_rule("wan-lan", "block-foo")
+
+    cmds = _cmds(device)
+    assert "uci delete firewall.cfg032" in cmds
+    assert "uci commit firewall" in cmds
+    assert "fw4 reload" in cmds
+
+
+def test_remove_rule_raises_keyerror_when_missing():
+    device, fw = _fw(
+        "firewall.cfg001=rule\nfirewall.cfg001.name='other'\n"
+    )
+    with pytest.raises(KeyError):
+        fw.remove_rule("wan-lan", "missing")
+
+
+def test_flush_chain_removes_every_rule_in_chain():
+    """flush_chain calls list_rules, then remove_rule for each. Each
+    remove_rule re-does its own uci show — testing this end-to-end with
+    a side_effect sequence is awkward; verify the high-level contract
+    by patching remove_rule and asserting the loop."""
+    from unittest.mock import patch
+    device, fw = _fw()
+    rules = [
+        _rule(name="a"), _rule(name="b"), _rule(name="c"),
+    ]
+    with patch.object(fw, "list_rules", return_value=rules), \
+         patch.object(fw, "remove_rule") as mock_remove:
+        fw.flush_chain("wan-lan")
+
+    assert [c.args for c in mock_remove.call_args_list] == [
+        ("wan-lan", "a"), ("wan-lan", "b"), ("wan-lan", "c"),
+    ]
+
+
+# ---------------------------------------------------------------------------
+# default policy
+# ---------------------------------------------------------------------------
+
+
+def test_set_default_policy_writes_defaults_section():
+    device, fw = _fw()
+    fw.set_default_policy("input", "DROP")
+
+    cmds = _cmds(device)
+    assert "uci set firewall.@defaults[0].input='DROP'" in cmds
+    assert "uci commit firewall" in cmds
+    assert "fw4 reload" in cmds
+
+
+def test_get_default_policy_reads_defaults_section():
+    device, fw = _fw("DROP\n")
+    assert fw.get_default_policy("input") == "DROP"
+    assert device.execute_command.call_args.args[0] == "uci get firewall.@defaults[0].input"
