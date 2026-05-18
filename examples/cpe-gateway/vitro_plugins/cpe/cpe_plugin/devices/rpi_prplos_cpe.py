@@ -48,14 +48,15 @@ from .impls.uci import UciFirewall, UciFirewallZones
 logger = logging.getLogger(__name__)
 
 # Minimum wait after a reboot before we even start polling — gives the
-# CPE time to actually go down + come back to userspace. Polling too
-# soon will trivially "pass" against the *pre-reboot* registration
-# record before the CPE has cycled.
-_REBOOT_SETTLE_S: int = 20
+# CPE time to actually start shutting down. We don't need it to be the
+# full boot cycle (~60-90s) because the real freshness check is the
+# _lastBoot comparison against the pre-reboot baseline; the settle is
+# just an optimisation to skip useless early polls.
+_REBOOT_SETTLE_S: int = 15
 
-# Total budget for the CPE to register with the ACS after the reboot.
-# Composed of: (a) CPE shutdown + boot to userspace (~30s typical),
-# (b) network up + DHCP lease on WAN (~5-15s), (c) iCWMPD init + first
+# Total budget for the CPE to send its post-reboot Boot Inform. Composed
+# of: (a) CPE shutdown + boot to userspace (~30-60s for prplOS), (b)
+# network up + DHCP lease on WAN (~5-15s), (c) iCWMPD init + first
 # Inform (~10-20s). The 240s ceiling matches a defensible production
 # SLO and gives slack for a slow boot.
 _ACS_REG_TIMEOUT_S: int = 240
@@ -146,27 +147,54 @@ class RpiPrplosCpe(VitroDevice):
         cpe_id = self.tr069_client.get_id()
         logger.info("%s: CPE id from CWMP config = %s", self.device_name, cpe_id)
 
+        # Look up the ACS — may be absent (live-demo / minimal config).
+        try:
+            from testprotocols.devices.infra import AcsDevice
+            acs = device_manager.get_device_by_type(AcsDevice)
+        except DeviceNotFoundError:
+            acs = None
+
+        # Capture the baseline _lastBoot BEFORE issuing reboot. We'll
+        # use it post-reboot to confirm the CPE actually cycled — a
+        # presence check via list_cpes() would trivially pass against
+        # the stale pre-reboot record because the ACS keeps the previous
+        # CPE entry indefinitely.
+        baseline_last_boot = None
+        if acs is not None:
+            try:
+                baseline_last_boot = acs.tr069_server.get_cpe_connection_status(
+                    cpe_id
+                ).last_boot_time
+                logger.info(
+                    "%s: baseline _lastBoot before reboot = %s",
+                    self.device_name,
+                    baseline_last_boot,
+                )
+            except Exception as exc:  # noqa: BLE001
+                logger.warning(
+                    "%s: could not read baseline _lastBoot (%s); will rely on "
+                    "presence-only check (less reliable)",
+                    self.device_name,
+                    exc,
+                )
+
         logger.warning(
             "%s: full-boot mode — issuing reboot to ensure clean post-reboot state",
             self.device_name,
         )
         self._console.execute_command("reboot")
 
-        # Look up the ACS — may be absent (live-demo / minimal config).
-        try:
-            from testprotocols.devices.infra import AcsDevice
-            acs = device_manager.get_device_by_type(AcsDevice)
-        except DeviceNotFoundError:
+        if acs is None:
             logger.warning(
                 "%s: no ACS in inventory; sleeping %ds to let the reboot complete, "
                 "then returning. Scenarios that need ACS state will fail explicitly.",
                 self.device_name,
-                _REBOOT_SETTLE_S + 30,
+                _REBOOT_SETTLE_S + 60,
             )
-            time.sleep(_REBOOT_SETTLE_S + 30)
+            time.sleep(_REBOOT_SETTLE_S + 60)
             return
 
-        self._wait_for_acs_re_registration(acs, cpe_id)
+        self._wait_for_acs_re_registration(acs, cpe_id, baseline_last_boot)
 
     @hookimpl(tryfirst=True)
     def vitro_skip_boot(self, config, cmdline_args, device_manager) -> None:
@@ -181,21 +209,23 @@ class RpiPrplosCpe(VitroDevice):
         )
         logger.info("%s skip-boot (console open; no reboot/registration check)", self.device_name)
 
-    def _wait_for_acs_re_registration(self, acs, cpe_id: str) -> None:
-        """After a reboot has been issued, wait for the CPE to re-register.
+    def _wait_for_acs_re_registration(
+        self, acs, cpe_id: str, baseline_last_boot,
+    ) -> None:
+        """Poll the ACS until a fresh Boot Inform from the CPE has landed.
 
-        Pre-reboot, the ACS already lists our ``cpe_id`` (stale record).
-        Polling list_cpes() too soon would trivially pass against that
-        stale entry before the CPE has actually cycled. To avoid the
-        false-positive race:
+        ``baseline_last_boot`` is the CPE record's ``_lastBoot`` value
+        captured BEFORE the reboot command was issued. We declare
+        re-registration only when ``get_cpe_connection_status(cpe_id).
+        last_boot_time`` differs from the baseline — that's the only
+        reliable signal that the CPE has actually rebooted and the
+        post-reboot Boot Inform has reached the ACS. A naive presence
+        check via ``list_cpes()`` would pass instantly against the
+        stale pre-reboot record (ACS keeps device records indefinitely).
 
-        1. Sleep _REBOOT_SETTLE_S first — the CPE is definitely down
-           and starting to come back by then.
-        2. Then poll list_cpes() every _ACS_REG_POLL_S until our
-           cpe_id appears (the *post-reboot* Boot Inform has landed)
-           or _ACS_REG_TIMEOUT_S total elapses → TimeoutError so the
-           session fails loudly rather than running scenarios against
-           an unreachable CPE.
+        Falls back to presence-only check when ``baseline_last_boot``
+        is None (e.g. ACS had no prior record of this CPE, or the
+        baseline read failed). Logs which mode it's in.
         """
         logger.info(
             "%s: rebooted; sleeping %ds before polling ACS for re-registration",
@@ -207,18 +237,37 @@ class RpiPrplosCpe(VitroDevice):
         started = time.monotonic()
         deadline = started + _ACS_REG_TIMEOUT_S - _REBOOT_SETTLE_S
         while time.monotonic() < deadline:
-            if cpe_id in acs.tr069_server.list_cpes():
+            try:
+                status = acs.tr069_server.get_cpe_connection_status(cpe_id)
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("%s: get_cpe_connection_status raised %s", self.device_name, exc)
+                time.sleep(_ACS_REG_POLL_S)
+                continue
+
+            if baseline_last_boot is None:
+                # No baseline available — fall back to presence check.
+                if cpe_id in acs.tr069_server.list_cpes():
+                    logger.info(
+                        "%s: registered with ACS as %s (~%.0fs after reboot; "
+                        "presence-only check — could not verify a fresh boot)",
+                        self.device_name, cpe_id,
+                        _REBOOT_SETTLE_S + (time.monotonic() - started),
+                    )
+                    return
+            elif status.last_boot_time and status.last_boot_time != baseline_last_boot:
                 logger.info(
-                    "%s: re-registered with ACS as %s (~%.0fs post-reboot)",
-                    self.device_name,
-                    cpe_id,
+                    "%s: re-registered with ACS as %s (~%.0fs post-reboot; "
+                    "_lastBoot advanced from %s to %s)",
+                    self.device_name, cpe_id,
                     _REBOOT_SETTLE_S + (time.monotonic() - started),
+                    baseline_last_boot, status.last_boot_time,
                 )
                 return
             time.sleep(_ACS_REG_POLL_S)
         raise TimeoutError(
             f"{self.device_name}: CPE did not re-register with the ACS "
-            f"as {cpe_id!r} within {_ACS_REG_TIMEOUT_S}s after a reboot"
+            f"as {cpe_id!r} (post-reboot Boot Inform never arrived) within "
+            f"{_ACS_REG_TIMEOUT_S}s"
         )
 
     @hookimpl

@@ -102,6 +102,12 @@ def _booted_driver(cpe_id: str = "00E04C-RPi4prplOS-1000000045048244"):
     return driver, mock_console
 
 
+def _status(last_boot=None, online=True):
+    """Build a CpeConnectionStatus with the only field we care about set."""
+    from testprotocols.models.tr069 import CpeConnectionStatus
+    return CpeConnectionStatus(online=online, last_boot_time=last_boot)
+
+
 def test_boot_hook_reboots_even_without_acs(monkeypatch):
     """No ACS in inventory: still issue the reboot (clean-slate semantic),
     then sleep enough for the CPE to come back. Scenarios that need ACS
@@ -132,20 +138,25 @@ def test_boot_hook_reboots_even_without_acs(monkeypatch):
     assert len(reboot_calls) == 1
 
 
-def test_boot_hook_always_reboots_then_waits_for_re_registration(monkeypatch):
-    """Full-boot semantic: issue reboot unconditionally, then wait for the
-    CPE to re-register. The settle-sleep is mocked; polling resolves on
-    the second call."""
+def test_boot_hook_waits_until_lastBoot_advances_past_baseline(monkeypatch):
+    """Full-boot semantic: capture _lastBoot baseline before reboot;
+    only declare success after _lastBoot changes (proves the post-reboot
+    Boot Inform actually landed)."""
+    from datetime import datetime, timezone
     from unittest.mock import MagicMock, patch
     from cpe_plugin.devices import rpi_prplos_cpe
 
     driver, console = _booted_driver()
+
+    pre_reboot   = datetime(2026, 5, 18, 15, 0, 0, tzinfo=timezone.utc)
+    post_reboot  = datetime(2026, 5, 18, 15, 32, 0, tzinfo=timezone.utc)
+
     acs = MagicMock()
-    # During the post-settle poll loop: first call returns missing,
-    # second returns present. The settle-sleep happens before either.
-    acs.tr069_server.list_cpes.side_effect = [
-        [],                                            # post-settle, still booting
-        ["00E04C-RPi4prplOS-1000000045048244"],        # re-registered
+    acs.tr069_server.get_cpe_connection_status.side_effect = [
+        _status(last_boot=pre_reboot),    # baseline read (pre-reboot)
+        _status(last_boot=pre_reboot),    # first poll — still stale
+        _status(last_boot=pre_reboot),    # second poll — still stale
+        _status(last_boot=post_reboot),   # third poll — fresh Boot Inform landed
     ]
     device_manager = MagicMock()
     device_manager.get_device_by_type.return_value = acs
@@ -160,27 +171,62 @@ def test_boot_hook_always_reboots_then_waits_for_re_registration(monkeypatch):
             device_manager=device_manager,
         )
 
-    # `reboot` issued exactly once (always, regardless of prior state)
     reboot_calls = [
         c for c in console.execute_command.call_args_list
         if c.args[0] == "reboot"
     ]
     assert len(reboot_calls) == 1
-    assert acs.tr069_server.list_cpes.call_count == 2
+    # baseline + 3 polls
+    assert acs.tr069_server.get_cpe_connection_status.call_count == 4
 
 
-def test_boot_hook_reboots_even_when_cpe_was_already_registered(monkeypatch):
-    """Pre-existing CPE record in the ACS doesn't short-circuit the reboot —
-    full boot is always clean-slate. This is the behaviour distinction
-    from --skip-boot."""
+def test_boot_hook_does_not_declare_success_against_stale_record(monkeypatch):
+    """Regression for the 'declared success against stale pre-reboot record'
+    bug: if _lastBoot never advances, the boot hook must NOT return
+    early on presence-only check."""
+    from datetime import datetime, timezone
+    from unittest.mock import MagicMock, patch
+    from cpe_plugin.devices import rpi_prplos_cpe
+
+    driver, console = _booted_driver()
+    pre_reboot = datetime(2026, 5, 18, 15, 0, 0, tzinfo=timezone.utc)
+
+    acs = MagicMock()
+    # _lastBoot never advances. list_cpes() trivially shows the CPE
+    # the whole time (it's the stale pre-reboot record).
+    acs.tr069_server.get_cpe_connection_status.return_value = _status(last_boot=pre_reboot)
+    acs.tr069_server.list_cpes.return_value = ["00E04C-RPi4prplOS-1000000045048244"]
+    device_manager = MagicMock()
+    device_manager.get_device_by_type.return_value = acs
+
+    monkeypatch.setattr(rpi_prplos_cpe.time, "sleep", lambda *_a, **_k: None)
+    monkeypatch.setattr(rpi_prplos_cpe, "_REBOOT_SETTLE_S", 0.0)
+    monkeypatch.setattr(rpi_prplos_cpe, "_ACS_REG_TIMEOUT_S", 0.05)
+    monkeypatch.setattr(rpi_prplos_cpe, "_ACS_REG_POLL_S", 0.005)
+
+    with patch.object(rpi_prplos_cpe, "open_console", return_value=console):
+        driver._console = None
+        with pytest.raises(TimeoutError, match="Boot Inform"):
+            driver.vitro_device_boot(
+                config=driver._config,
+                cmdline_args=driver._cmdline_args,
+                device_manager=device_manager,
+            )
+
+
+def test_boot_hook_falls_back_to_presence_check_when_no_baseline(monkeypatch):
+    """First-time CPE: ACS has no prior record so baseline_last_boot is None.
+    Boot hook falls back to presence check via list_cpes()."""
     from unittest.mock import MagicMock, patch
     from cpe_plugin.devices import rpi_prplos_cpe
 
     driver, console = _booted_driver()
     acs = MagicMock()
-    # Always shows our CPE — including before the reboot.
-    acs.tr069_server.list_cpes.return_value = [
-        "00E04C-RPi4prplOS-1000000045048244",
+    # No baseline available
+    acs.tr069_server.get_cpe_connection_status.return_value = _status(last_boot=None)
+    acs.tr069_server.list_cpes.side_effect = [
+        [],                                          # post-settle, still booting
+        ["00E04C-RPi4prplOS-1000000045048244"],      # registered
     ]
     device_manager = MagicMock()
     device_manager.get_device_by_type.return_value = acs
@@ -195,39 +241,7 @@ def test_boot_hook_reboots_even_when_cpe_was_already_registered(monkeypatch):
             device_manager=device_manager,
         )
 
-    reboot_calls = [
-        c for c in console.execute_command.call_args_list
-        if c.args[0] == "reboot"
-    ]
-    assert len(reboot_calls) == 1, "full-boot must reboot even when already registered"
-
-
-def test_boot_hook_raises_timeout_when_cpe_never_re_registers(monkeypatch):
-    """If list_cpes never shows the CPE within the post-reboot timeout,
-    raise so the session fails loudly."""
-    from unittest.mock import MagicMock, patch
-    from cpe_plugin.devices import rpi_prplos_cpe
-
-    driver, console = _booted_driver()
-    acs = MagicMock()
-    acs.tr069_server.list_cpes.return_value = []  # never re-registers
-    device_manager = MagicMock()
-    device_manager.get_device_by_type.return_value = acs
-
-    monkeypatch.setattr(rpi_prplos_cpe.time, "sleep", lambda *_a, **_k: None)
-    # Cap the polling to a tight loop for the test
-    monkeypatch.setattr(rpi_prplos_cpe, "_REBOOT_SETTLE_S", 0.0)
-    monkeypatch.setattr(rpi_prplos_cpe, "_ACS_REG_TIMEOUT_S", 0.1)
-    monkeypatch.setattr(rpi_prplos_cpe, "_ACS_REG_POLL_S", 0.01)
-
-    with patch.object(rpi_prplos_cpe, "open_console", return_value=console):
-        driver._console = None
-        with pytest.raises(TimeoutError, match="re-register"):
-            driver.vitro_device_boot(
-                config=driver._config,
-                cmdline_args=driver._cmdline_args,
-                device_manager=device_manager,
-            )
+    assert acs.tr069_server.list_cpes.call_count == 2  # fallback path was taken
 
 
 def test_skip_boot_hook_does_not_query_acs():

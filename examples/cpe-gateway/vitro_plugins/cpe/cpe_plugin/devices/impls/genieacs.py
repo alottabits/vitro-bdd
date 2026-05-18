@@ -452,16 +452,20 @@ class GenieacsTr069Server:
             return CpeConnectionStatus(online=False)
         doc = docs[0]
 
-        last_inform_raw = doc.get("_lastInform")
-        last_inform: datetime | None = None
-        online = False
-        if last_inform_raw:
-            # GenieACS emits "...Z" suffix; Python 3.11+ fromisoformat
-            # handles it directly but we normalise for older variants.
-            last_inform = datetime.fromisoformat(
-                last_inform_raw.replace("Z", "+00:00")
-            )
-            online = (datetime.now(timezone.utc) - last_inform).total_seconds() < 300
+        def _parse_iso(raw):
+            if not raw:
+                return None
+            # GenieACS emits "...Z" suffix; Python's fromisoformat handles
+            # it directly on 3.11+ but we normalise to "+00:00" so older
+            # interpreters work the same way.
+            return datetime.fromisoformat(raw.replace("Z", "+00:00"))
+
+        last_inform = _parse_iso(doc.get("_lastInform"))
+        last_boot = _parse_iso(doc.get("_lastBoot"))
+        online = bool(
+            last_inform
+            and (datetime.now(timezone.utc) - last_inform).total_seconds() < 300
+        )
 
         info = (doc.get("Device", {}) or {}).get("DeviceInfo", {}) or {}
         # _deviceId is GenieACS's stash of the Inform header fields
@@ -480,6 +484,7 @@ class GenieacsTr069Server:
         return CpeConnectionStatus(
             online=online,
             last_inform_time=last_inform,
+            last_boot_time=last_boot,
             cached_manufacturer=_leaf("Manufacturer") or header.get("_Manufacturer"),
             cached_model=_leaf("ModelName") or header.get("_ProductClass"),
             cached_serial_number=_leaf("SerialNumber") or header.get("_SerialNumber"),

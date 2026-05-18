@@ -411,6 +411,7 @@ def test_get_cpe_connection_status_returns_dataclass(mock_client_cls):
         json=lambda: [{
             "_id": "CPE-1",
             "_lastInform": "2026-05-18T12:00:05.369Z",
+            "_lastBoot":   "2026-05-18T11:55:00.000Z",
             "Device": {
                 "DeviceInfo": {
                     "Manufacturer":    {"_value": "PrplFoundation"},
@@ -432,9 +433,11 @@ def test_get_cpe_connection_status_returns_dataclass(mock_client_cls):
     assert status.cached_serial_number   == "SN42"
     assert status.cached_hardware_version == "Rev1"
     assert status.cached_software_version == "prplOS-4.0.3"
-    # last_inform_time is parsed into a datetime
+    # last_inform_time / last_boot_time are parsed into datetimes
     assert status.last_inform_time is not None
     assert status.last_inform_time.year == 2026
+    assert status.last_boot_time is not None
+    assert status.last_boot_time.minute == 55  # 11:55:00 from the mock
 
 
 @patch("cpe_plugin.devices.impls.genieacs.httpx.Client")
