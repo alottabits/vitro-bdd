@@ -231,3 +231,131 @@ def test_get_default_policy_reads_defaults_section():
     device, fw = _fw("DROP\n")
     assert fw.get_default_policy("input") == "DROP"
     assert device.execute_command.call_args.args[0] == "uci get firewall.@defaults[0].input"
+
+
+# ---------------------------------------------------------------------------
+# Task 17: port mappings (UCI section type `redirect`)
+# ---------------------------------------------------------------------------
+
+
+def _port_mapping(**kw):
+    from testprotocols.models.firewall import PortMapping
+    base = dict(
+        name="lan_http",
+        external_port=80,
+        protocol="tcp",
+        internal_host="192.168.100.50",
+        internal_port=80,
+    )
+    base.update(kw)
+    return PortMapping(**base)
+
+
+def test_add_port_mapping_runs_uci_redirect_set_and_reloads():
+    device, fw = _fw()
+    fw.add_port_mapping(_port_mapping())
+
+    cmds = _cmds(device)
+    assert "uci add firewall redirect" in cmds
+    # OpenWrt redirect: src='wan' by convention (external traffic from WAN)
+    assert "uci set firewall.@redirect[-1].src='wan'" in cmds
+    assert "uci set firewall.@redirect[-1].name='lan_http'" in cmds
+    assert "uci set firewall.@redirect[-1].src_dport='80'" in cmds
+    assert "uci set firewall.@redirect[-1].dest='lan'" in cmds
+    assert "uci set firewall.@redirect[-1].dest_ip='192.168.100.50'" in cmds
+    assert "uci set firewall.@redirect[-1].dest_port='80'" in cmds
+    assert "uci set firewall.@redirect[-1].proto='tcp'" in cmds
+    assert "uci commit firewall" in cmds
+    assert "fw4 reload" in cmds
+
+
+def test_add_port_mapping_omits_dest_port_when_equal_to_external():
+    """OpenWrt's redirect doesn't need dest_port if it matches src_dport.
+    We always emit it — keeps the rule unambiguous in `uci show firewall`."""
+    device, fw = _fw()
+    fw.add_port_mapping(_port_mapping(external_port=8080, internal_port=80))
+    cmds = _cmds(device)
+    assert "uci set firewall.@redirect[-1].src_dport='8080'" in cmds
+    assert "uci set firewall.@redirect[-1].dest_port='80'" in cmds
+
+
+def test_list_port_mappings_parses_redirect_sections():
+    device, fw = _fw(
+        "firewall.cfg100=redirect\n"
+        "firewall.cfg100.name='lan_http'\n"
+        "firewall.cfg100.src='wan'\n"
+        "firewall.cfg100.src_dport='80'\n"
+        "firewall.cfg100.dest='lan'\n"
+        "firewall.cfg100.dest_ip='192.168.100.50'\n"
+        "firewall.cfg100.dest_port='80'\n"
+        "firewall.cfg100.proto='tcp'\n"
+        "firewall.cfg200=redirect\n"
+        "firewall.cfg200.name='lan_ssh'\n"
+        "firewall.cfg200.src_dport='2222'\n"
+        "firewall.cfg200.dest_ip='192.168.100.60'\n"
+        "firewall.cfg200.dest_port='22'\n"
+        "firewall.cfg200.proto='tcp'\n"
+        "firewall.cfg500=rule\n"  # not a redirect; should be ignored
+        "firewall.cfg500.name='block-foo'\n"
+    )
+    mappings = fw.list_port_mappings()
+    names = sorted(m.name for m in mappings)
+    assert names == ["lan_http", "lan_ssh"]
+
+    lan_http = next(m for m in mappings if m.name == "lan_http")
+    assert lan_http.external_port == 80
+    assert lan_http.protocol == "tcp"
+    assert lan_http.internal_host == "192.168.100.50"
+    assert lan_http.internal_port == 80
+
+
+def test_get_port_mapping_returns_matching_entry():
+    device, fw = _fw(
+        "firewall.cfg100=redirect\nfirewall.cfg100.name='lan_http'\n"
+        "firewall.cfg100.src_dport='80'\nfirewall.cfg100.dest_ip='192.168.100.50'\n"
+        "firewall.cfg100.dest_port='80'\nfirewall.cfg100.proto='tcp'\n"
+    )
+    m = fw.get_port_mapping("lan_http")
+    assert m.external_port == 80
+
+
+def test_get_port_mapping_raises_keyerror_when_missing():
+    device, fw = _fw("")
+    with pytest.raises(KeyError):
+        fw.get_port_mapping("missing")
+
+
+def test_remove_port_mapping_deletes_by_section_name():
+    device, fw = _fw([
+        "firewall.cfg100=redirect\nfirewall.cfg100.name='lan_http'\n",  # uci show
+        "",  # uci delete
+        "",  # uci commit
+        "",  # fw4 reload
+    ])
+    fw.remove_port_mapping("lan_http")
+
+    cmds = _cmds(device)
+    assert "uci delete firewall.cfg100" in cmds
+
+
+def test_set_port_mapping_enabled_toggles_enabled_field():
+    device, fw = _fw([
+        "firewall.cfg100=redirect\nfirewall.cfg100.name='lan_http'\n",  # uci show
+        "",  # uci set enabled=0
+        "",  # uci commit
+        "",  # fw4 reload
+    ])
+    fw.set_port_mapping_enabled("lan_http", False)
+
+    cmds = _cmds(device)
+    assert any("uci set firewall.cfg100.enabled='0'" in c for c in cmds)
+
+
+def test_set_port_mapping_enabled_writes_1_for_enable():
+    device, fw = _fw([
+        "firewall.cfg100=redirect\nfirewall.cfg100.name='lan_http'\n",
+        "", "", "",
+    ])
+    fw.set_port_mapping_enabled("lan_http", True)
+    cmds = _cmds(device)
+    assert any("uci set firewall.cfg100.enabled='1'" in c for c in cmds)

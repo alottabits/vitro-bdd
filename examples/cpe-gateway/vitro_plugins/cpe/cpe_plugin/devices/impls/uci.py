@@ -17,7 +17,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from testprotocols.models.firewall import FirewallRule
+from testprotocols.models.firewall import FirewallRule, PortMapping
 
 # Map abstract FirewallRule.chain identifiers to UCI src/dest zone pairs.
 # The "wan-lan" chain means src=wan, dest=lan (WAN-originated traffic
@@ -159,26 +159,89 @@ class UciFirewall:
         raise NotImplementedError("Task 18 — counters; deferred unless a UC needs them")
 
     # ---- Firewall surface (port-forwarding, Task 17) -----------------
-    def add_port_mapping(self, mapping):
-        raise NotImplementedError("Task 17")
+    def add_port_mapping(self, mapping: PortMapping) -> None:
+        """Add an inbound port-forward via UCI `redirect` section.
 
-    def list_port_mappings(self):
-        raise NotImplementedError("Task 17")
+        Convention: src='wan' (external traffic from the WAN zone),
+        dest='lan' (internal LAN zone). The mapping's external_interface
+        field is ignored — UCI redirect operates on zones, not interfaces.
+        """
+        self._exec("uci add firewall redirect")
+        self._exec(f"uci set firewall.@redirect[-1].name='{mapping.name}'")
+        self._exec("uci set firewall.@redirect[-1].src='wan'")
+        self._exec(f"uci set firewall.@redirect[-1].src_dport='{mapping.external_port}'")
+        self._exec("uci set firewall.@redirect[-1].dest='lan'")
+        self._exec(f"uci set firewall.@redirect[-1].dest_ip='{mapping.internal_host}'")
+        self._exec(f"uci set firewall.@redirect[-1].dest_port='{mapping.internal_port}'")
+        if mapping.protocol:
+            self._exec(f"uci set firewall.@redirect[-1].proto='{mapping.protocol}'")
+        if not mapping.enabled:
+            self._exec("uci set firewall.@redirect[-1].enabled='0'")
+        self._commit_and_reload()
 
-    def get_port_mapping(self, name):
-        raise NotImplementedError("Task 17")
+    def list_port_mappings(self) -> list[PortMapping]:
+        out = self._exec("uci show firewall")
+        section_re = re.compile(r"^firewall\.(\w+)=redirect$", re.MULTILINE)
+        attrs_re   = re.compile(r"^firewall\.(\w+)\.(\w+)='([^']*)'$", re.MULTILINE)
+        sections = section_re.findall(out)
+        attrs: dict[tuple[str, str], str] = {
+            (s, k): v for s, k, v in attrs_re.findall(out)
+        }
 
-    def remove_port_mapping(self, name):
-        raise NotImplementedError("Task 17")
+        def _int(key: tuple[str, str], default: int = 0) -> int:
+            try:
+                return int(attrs.get(key, default))
+            except (TypeError, ValueError):
+                return default
 
-    def set_port_mapping_enabled(self, name, enabled):
-        raise NotImplementedError("Task 17")
+        return [
+            PortMapping(
+                name=attrs.get((s, "name"), ""),
+                external_port=_int((s, "src_dport")),
+                protocol=attrs.get((s, "proto"), "tcp"),
+                internal_host=attrs.get((s, "dest_ip"), ""),
+                internal_port=_int((s, "dest_port")),
+                enabled=attrs.get((s, "enabled"), "1") != "0",
+            )
+            for s in sections
+        ]
+
+    def get_port_mapping(self, name: str) -> PortMapping:
+        for m in self.list_port_mappings():
+            if m.name == name:
+                return m
+        raise KeyError(name)
+
+    def remove_port_mapping(self, name: str) -> None:
+        out = self._exec("uci show firewall")
+        m = re.search(
+            rf"^firewall\.(\w+)\.name='{re.escape(name)}'$",
+            out,
+            re.MULTILINE,
+        )
+        if not m:
+            raise KeyError(name)
+        self._exec(f"uci delete firewall.{m.group(1)}")
+        self._commit_and_reload()
+
+    def set_port_mapping_enabled(self, name: str, enabled: bool) -> None:
+        out = self._exec("uci show firewall")
+        m = re.search(
+            rf"^firewall\.(\w+)\.name='{re.escape(name)}'$",
+            out,
+            re.MULTILINE,
+        )
+        if not m:
+            raise KeyError(name)
+        flag = "1" if enabled else "0"
+        self._exec(f"uci set firewall.{m.group(1)}.enabled='{flag}'")
+        self._commit_and_reload()
 
     def set_dmz_host(self, host):
-        raise NotImplementedError("Task 17 — DMZ; deferred unless a UC needs it")
+        raise NotImplementedError("DMZ host: deferred unless a UC needs it")
 
     def get_dmz_host(self):
-        raise NotImplementedError("Task 17 — DMZ; deferred unless a UC needs it")
+        raise NotImplementedError("DMZ host: deferred unless a UC needs it")
 
     # ---- FirewallWhiteBox surface (kernel dump helpers) --------------
     def get_kernel_iptables_dump(self):
