@@ -1,0 +1,127 @@
+name: vitro-bdd-cpe
+---
+# Console-only cpe-gateway testbed — pared-down from
+# boardfarm-bdd/raikou/docker-compose-openwrt.yaml. Drops sipcenter +
+# the three phone containers (voice scope; not exercised here). Keeps
+# router/wan/lan/dhcp + acs/mongo so the prplOS RPi CPE is provisioned
+# at boot via TR-069 like in a real deployment — even though the test
+# code drives the CPE only via its serial console.
+#
+# All containers use network_mode: none; networking is fully managed
+# by Raikou OVS via config_cpe.json:
+#   mgmt    (192.168.55.0/24)  — host-reachable SSH access + acs↔mongo
+#   cpe-rtr (10.1.1.0/24)      — RPi WAN side via host USB dongle enx00e04c5b7570
+#   lan-cpe (DHCP from RPi)    — RPi LAN side via host USB dongle enx00e04c327b58
+#   rtr-wan (172.25.1.0/24)    — ISP-side data plane (router .1, wan .2, dhcp .20, acs .40)
+#
+# Container access from the host uses mgmt-bridge SSH (root/bigfoot1).
+# See examples/cpe-gateway/docs/image-versions.md for pinned tags + digests.
+
+services:
+    router:
+        image: ghcr.io/alottabits/test-components/router:v1.2.0
+        container_name: router
+        network_mode: none
+        environment:
+            - ENABLE_NAT_ON=eth1
+            - FRR_AUTO_CONF=yes
+            - TRIPLE_PLAY=no
+            - CPE_DATA_IFACE=cpe
+            - CPE_DATA_BUNDLE=10.1.1.1/24,2001:dead:cafe:1::1/64
+            - DHCP_RELAY=eth1,172.25.1.20,2001:dead:beef:2::20
+        privileged: true
+        hostname: router
+
+    wan:
+        image: ghcr.io/alottabits/test-components/wan:v1.2.0
+        container_name: wan
+        network_mode: none
+        environment:
+            - DNS_UPSTREAM=127.0.0.1
+            - LEGACY=yes
+        privileged: true
+        hostname: wan
+
+    lan:
+        image: ghcr.io/alottabits/test-components/lan:v1.2.0
+        container_name: lan
+        network_mode: none
+        environment:
+            - LEGACY=yes
+        privileged: true
+        hostname: lan
+
+    dhcp:
+        image: ghcr.io/alottabits/test-components/dhcp:v1.2.0
+        container_name: dhcp
+        network_mode: none
+        environment:
+            - LEGACY=yes
+        privileged: true
+        hostname: dhcp
+        volumes:
+            - ./config/kea-dhcp4.conf:/etc/kea/kea-dhcp4.conf
+            - ./config/kea-dhcp6.conf:/etc/kea/kea-dhcp6.conf
+
+    mongo:
+        image: mongo:4.4
+        restart: always
+        privileged: true
+        container_name: mongo
+        network_mode: none
+        hostname: mongo
+        environment:
+            - MONGO_INITDB_ROOT_USERNAME=admin
+            - MONGO_INITDB_ROOT_PASSWORD=bigfoot1
+            - MONGO_DATA_DIR=/data/db
+            - MONGO_LOG_DIR=/var/log/mongodb
+        volumes:
+            - data_db:/data/db
+            - data_configdb:/data/configdb
+
+    acs:
+        image: ghcr.io/alottabits/test-components/acs:v1.2.0
+        depends_on:
+            - mongo
+        restart: always
+        container_name: acs
+        network_mode: none
+        hostname: acs
+        environment:
+            - LEGACY=yes
+            - GENIEACS_UI_JWT_SECRET=bigfoot1
+            - GENIEACS_CWMP_ACCESS_LOG_FILE=/var/log/genieacs/genieacs-cwmp-access.log
+            - GENIEACS_NBI_ACCESS_LOG_FILE=/var/log/genieacs/genieacs-nbi-access.log
+            - GENIEACS_FS_ACCESS_LOG_FILE=/var/log/genieacs/genieacs-fs-access.log
+            - GENIEACS_UI_ACCESS_LOG_FILE=/var/log/genieacs/genieacs-ui-access.log
+            - GENIEACS_DEBUG_FILE=/var/log/genieacs/genieacs-debug.yaml
+            - GENIEACS_EXT_DIR=/opt/genieacs/ext
+            - GENIEACS_MONGODB_CONNECTION_URL=mongodb://admin:bigfoot1@192.168.55.9:27017
+        privileged: true
+        volumes:
+            - opt_volume:/opt
+
+    raikou-net:
+        container_name: orchestrator
+        image: ghcr.io/ketantewari/raikou/orchestrator:v1
+        volumes:
+            - /lib/modules:/lib/modules
+            - /var/run/docker.sock:/var/run/docker.sock
+            - ./config_cpe.json:/root/config.json
+        privileged: true
+        environment:
+            - USE_LINUX_BRIDGE=false
+        pid: host
+        network_mode: host
+        hostname: orchestrator
+        depends_on:
+            - router
+            - wan
+            - lan
+            - dhcp
+            - acs
+
+volumes:
+    data_db:
+    data_configdb:
+    opt_volume:
