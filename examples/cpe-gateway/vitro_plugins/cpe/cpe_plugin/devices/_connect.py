@@ -77,6 +77,18 @@ def open_console(
         connection_name=f"{name}.console",
         **kwargs,
     )
+
+    # For picocom-on-serial (conn_cmd starts with picocom): picocom
+    # prints "Terminal ready" then waits silently. The remote shell
+    # (prplOS, OpenWrt, etc.) doesn't re-emit its prompt without input,
+    # so vitro's LocalCmd.login_to_server times out expecting the
+    # prompt regex. Send a bare newline to wake the shell so its
+    # prompt lands in the pexpect buffer before login_to_server runs.
+    if conn_type == "local_cmd":
+        conn_cmd = (config.get("conn_cmd") or [""])[0]
+        if conn_cmd.startswith("picocom"):
+            console.sendline("")
+
     console.login_to_server(password=login_password)
     console.execute_command("stty columns 400; export TERM=xterm")
     return console
