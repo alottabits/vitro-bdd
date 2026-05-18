@@ -419,13 +419,67 @@ class GenieacsTr069Server:
     # ------------------------------------------------------------------
 
     def list_cpes(self, criteria=None):
-        raise NotImplementedError("Task 12")
+        """Return the list of CPE _id strings the ACS knows about.
+
+        ``criteria`` is an optional GenieACS Mongo-style query dict
+        (e.g. ``{"_lastInform": {"$gt": "2026-01-01"}}``); it's
+        JSON-serialised and passed as the ``query`` URL parameter.
+        """
+        if criteria is not None:
+            qs = urlencode({"query": json.dumps(criteria)})
+            path = f"/devices?{qs}"
+        else:
+            path = "/devices"
+        docs = self._get_json(path)
+        return [doc["_id"] for doc in docs]
 
     def delete_cpe_record(self, cpe_id: str) -> bool:
-        raise NotImplementedError("Task 12")
+        """DELETE /devices/{id}. Returns True on 200/204, False on 4xx."""
+        url = urljoin(self._base_url, f"/devices/{quote(cpe_id)}")
+        resp = self.client.delete(url, timeout=_DEFAULT_TIMEOUT)
+        return resp.status_code in (200, 204)
 
     def get_cpe_connection_status(self, cpe_id: str) -> CpeConnectionStatus:
-        raise NotImplementedError("Task 12")
+        """Build a CpeConnectionStatus from a GenieACS device record.
+
+        Treats a CPE as ``online`` if its ``_lastInform`` is within the
+        last 5 minutes (CWMP default periodic-inform interval is 300s,
+        so a missed periodic Inform means the CPE is unreachable).
+        """
+        query = quote(json.dumps({"_id": cpe_id}), safe="")
+        docs = self._get_json(f"/devices?query={query}")
+        if not docs:
+            return CpeConnectionStatus(online=False)
+        doc = docs[0]
+
+        last_inform_raw = doc.get("_lastInform")
+        last_inform: datetime | None = None
+        online = False
+        if last_inform_raw:
+            # GenieACS emits "...Z" suffix; Python 3.11+ fromisoformat
+            # handles it directly but we normalise for older variants.
+            last_inform = datetime.fromisoformat(
+                last_inform_raw.replace("Z", "+00:00")
+            )
+            online = (datetime.now(timezone.utc) - last_inform).total_seconds() < 300
+
+        info = (doc.get("Device", {}) or {}).get("DeviceInfo", {}) or {}
+
+        def _leaf(name: str) -> str | None:
+            leaf = info.get(name)
+            if isinstance(leaf, dict):
+                return leaf.get("_value")
+            return None
+
+        return CpeConnectionStatus(
+            online=online,
+            last_inform_time=last_inform,
+            cached_manufacturer=_leaf("Manufacturer"),
+            cached_model=_leaf("ModelName"),
+            cached_serial_number=_leaf("SerialNumber"),
+            cached_hardware_version=_leaf("HardwareVersion"),
+            cached_software_version=_leaf("SoftwareVersion"),
+        )
 
 
 class HostPacketFilter:

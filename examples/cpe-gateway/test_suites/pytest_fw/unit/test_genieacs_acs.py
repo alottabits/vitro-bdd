@@ -346,6 +346,130 @@ def test_provision_cpe_via_tr069_dispatches_each_api_call(mock_client_cls):
     assert post_task_names == ["setParameterValues", "reboot"]
 
 
+# ---------------------------------------------------------------------------
+# Task 12: ACS-state methods (list_cpes, delete_cpe_record, get_cpe_connection_status)
+# ---------------------------------------------------------------------------
+
+
+@patch("cpe_plugin.devices.impls.genieacs.httpx.Client")
+def test_list_cpes_returns_ids_from_devices_endpoint(mock_client_cls):
+    mock_client = mock_client_cls.return_value
+    mock_client.get.return_value = MagicMock(
+        status_code=200,
+        json=lambda: [{"_id": "CPE-1"}, {"_id": "CPE-2"}],
+    )
+
+    server = _server()
+    ids = server.list_cpes()
+
+    assert ids == ["CPE-1", "CPE-2"]
+    call_url = mock_client.get.call_args.args[0]
+    assert call_url.endswith("/devices")
+
+
+@patch("cpe_plugin.devices.impls.genieacs.httpx.Client")
+def test_list_cpes_with_criteria_passes_query_param(mock_client_cls):
+    mock_client = mock_client_cls.return_value
+    mock_client.get.return_value = MagicMock(status_code=200, json=lambda: [])
+
+    server = _server()
+    server.list_cpes(criteria={"_lastInform": {"$gt": "2026-01-01"}})
+
+    call_url = mock_client.get.call_args.args[0]
+    assert "query=" in call_url
+    assert "_lastInform" in call_url  # URL-encoded chars are fine
+
+
+@patch("cpe_plugin.devices.impls.genieacs.httpx.Client")
+def test_delete_cpe_record_issues_DELETE_on_devices_id(mock_client_cls):
+    mock_client = mock_client_cls.return_value
+    mock_client.delete.return_value = MagicMock(status_code=200)
+
+    server = _server()
+    assert server.delete_cpe_record("CPE-1") is True
+
+    call_url = mock_client.delete.call_args.args[0]
+    assert call_url.endswith("/devices/CPE-1")
+
+
+@patch("cpe_plugin.devices.impls.genieacs.httpx.Client")
+def test_delete_cpe_record_returns_false_on_404(mock_client_cls):
+    mock_client = mock_client_cls.return_value
+    mock_client.delete.return_value = MagicMock(status_code=404)
+
+    server = _server()
+    assert server.delete_cpe_record("UNKNOWN") is False
+
+
+@patch("cpe_plugin.devices.impls.genieacs.httpx.Client")
+def test_get_cpe_connection_status_returns_dataclass(mock_client_cls):
+    from testprotocols.models.tr069 import CpeConnectionStatus
+
+    mock_client = mock_client_cls.return_value
+    mock_client.get.return_value = MagicMock(
+        status_code=200,
+        json=lambda: [{
+            "_id": "CPE-1",
+            "_lastInform": "2026-05-18T12:00:05.369Z",
+            "Device": {
+                "DeviceInfo": {
+                    "Manufacturer":    {"_value": "PrplFoundation"},
+                    "ModelName":       {"_value": "RPi4prplOS"},
+                    "SerialNumber":    {"_value": "SN42"},
+                    "HardwareVersion": {"_value": "Rev1"},
+                    "SoftwareVersion": {"_value": "prplOS-4.0.3"},
+                },
+            },
+        }],
+    )
+
+    server = _server()
+    status = server.get_cpe_connection_status("CPE-1")
+
+    assert isinstance(status, CpeConnectionStatus)
+    assert status.cached_manufacturer    == "PrplFoundation"
+    assert status.cached_model           == "RPi4prplOS"
+    assert status.cached_serial_number   == "SN42"
+    assert status.cached_hardware_version == "Rev1"
+    assert status.cached_software_version == "prplOS-4.0.3"
+    # last_inform_time is parsed into a datetime
+    assert status.last_inform_time is not None
+    assert status.last_inform_time.year == 2026
+
+
+@patch("cpe_plugin.devices.impls.genieacs.httpx.Client")
+def test_get_cpe_connection_status_online_when_inform_recent(mock_client_cls):
+    from datetime import datetime, timezone
+
+    mock_client = mock_client_cls.return_value
+    now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    mock_client.get.return_value = MagicMock(
+        status_code=200,
+        json=lambda: [{"_id": "CPE-1", "_lastInform": now_iso, "Device": {}}],
+    )
+
+    server = _server()
+    status = server.get_cpe_connection_status("CPE-1")
+    assert status.online is True
+
+
+@patch("cpe_plugin.devices.impls.genieacs.httpx.Client")
+def test_get_cpe_connection_status_offline_when_inform_stale(mock_client_cls):
+    mock_client = mock_client_cls.return_value
+    mock_client.get.return_value = MagicMock(
+        status_code=200,
+        json=lambda: [{
+            "_id": "CPE-1",
+            "_lastInform": "2020-01-01T00:00:00.000Z",
+            "Device": {},
+        }],
+    )
+
+    server = _server()
+    status = server.get_cpe_connection_status("CPE-1")
+    assert status.online is False
+
+
 def test_gpa_spa_factoryreset_getrpcmethods_raise_notimplementederror():
     """Per the boardfarm reference these are NotImplementedError; documented as such."""
     import pytest
