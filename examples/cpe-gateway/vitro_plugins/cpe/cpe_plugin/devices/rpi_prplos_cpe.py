@@ -46,7 +46,13 @@ from .impls.uci import UciFirewall, UciFirewallZones
 
 logger = logging.getLogger(__name__)
 
-# Time budget for the CPE to register with the ACS after a reboot.
+# Minimum wait after a reboot before we even start polling — gives the
+# CPE time to actually go down + come back to userspace. Polling too
+# soon will trivially "pass" against the *pre-reboot* registration
+# record before the CPE has cycled.
+_REBOOT_SETTLE_S: int = 20
+
+# Total budget for the CPE to register with the ACS after the reboot.
 # Composed of: (a) CPE shutdown + boot to userspace (~30s typical),
 # (b) network up + DHCP lease on WAN (~5-15s), (c) iCWMPD init + first
 # Inform (~10-20s). The 240s ceiling matches a defensible production
@@ -115,34 +121,46 @@ class RpiPrplosCpe(VitroDevice):
 
     @hookimpl
     def vitro_device_boot(self, config, cmdline_args, device_manager) -> None:
-        """Full boot: open console, then make sure the CPE is registered
-        with the ACS, rebooting via the console if not.
+        """Full boot: open console, ALWAYS issue a reboot via the console,
+        then wait for the CPE to come back online (and re-register with
+        the ACS if one is present).
 
-        Degrades gracefully if no ACS is in the inventory — the test
-        runner can still drive the CPE via UCI; scenarios that need
-        ACS-side state will fail with their own DeviceNotFoundError.
+        Matches boardfarm's RPiPrplOSCPE.boardfarm_device_boot semantic
+        (see boardfarm3/devices/rpiprplos_cpe.py:1167) — full boot
+        guarantees a clean post-reboot state. Use ``--skip-boot`` to
+        bypass when you just want to attach to the running testbed.
+
+        Degrades gracefully if no ACS is in the inventory: still reboots
+        the CPE; just doesn't poll list_cpes for re-registration
+        confirmation. The CPE will still come up to a clean state on
+        its own DHCP/CWMP timers.
         """
         self._console = open_console(
             self._config, self._cmdline_args, name=self.device_name
         )
         logger.info("%s booted (console open via picocom)", self.device_name)
 
-        # Look up the ACS — None if the inventory has no `linux_acs` entry
-        # (we're in the optional / live-demo configuration, not full e2e).
+        logger.warning(
+            "%s: full-boot mode — issuing reboot to ensure clean post-reboot state",
+            self.device_name,
+        )
+        self._console.execute_command("reboot")
+
+        # Look up the ACS — may be absent (live-demo / minimal config).
         try:
-            # Local import to avoid circular plugin-load issues during
-            # plugin discovery time.
             from testprotocols.devices.infra import AcsDevice
             acs = device_manager.get_device_by_type(AcsDevice)
         except DeviceNotFoundError:
             logger.warning(
-                "%s: no ACS in inventory; skipping ACS-registration check. "
-                "Scenarios needing ACS state will fail explicitly.",
+                "%s: no ACS in inventory; sleeping %ds to let the reboot complete, "
+                "then returning. Scenarios that need ACS state will fail explicitly.",
                 self.device_name,
+                _REBOOT_SETTLE_S + 30,
             )
+            time.sleep(_REBOOT_SETTLE_S + 30)
             return
 
-        self._wait_for_acs_registration(acs)
+        self._wait_for_acs_re_registration(acs)
 
     @hookimpl(tryfirst=True)
     def vitro_skip_boot(self, config, cmdline_args, device_manager) -> None:
@@ -157,44 +175,44 @@ class RpiPrplosCpe(VitroDevice):
         )
         logger.info("%s skip-boot (console open; no reboot/registration check)", self.device_name)
 
-    def _wait_for_acs_registration(self, acs) -> None:
-        """Poll the ACS for our cwmp_device_id; reboot via console if missing.
+    def _wait_for_acs_re_registration(self, acs) -> None:
+        """After a reboot has been issued, wait for the CPE to re-register.
 
-        Strategy:
-        1. Ask the ACS for its CPE list. If we're in it → done.
-        2. If not, issue `reboot` via the picocom console. The serial
-           console survives the RPi reboot (USB adapter doesn't go away;
-           TX/RX just go silent during boot).
-        3. Poll the ACS every _ACS_REG_POLL_S seconds. Give up after
-           _ACS_REG_TIMEOUT_S and raise TimeoutError so the session
-           fails loudly rather than running scenarios against an
-           unreachable CPE.
+        Pre-reboot, the ACS already lists our cwmp_device_id (stale
+        record). Polling list_cpes() too soon would trivially pass
+        against that stale entry before the CPE has actually cycled.
+        To avoid the false-positive race:
+
+        1. Sleep _REBOOT_SETTLE_S first — the CPE is definitely down
+           and starting to come back by then.
+        2. Then poll list_cpes() every _ACS_REG_POLL_S until our
+           cwmp_device_id appears (the *post-reboot* Boot Inform has
+           landed) or _ACS_REG_TIMEOUT_S total elapses → TimeoutError
+           so the session fails loudly rather than running scenarios
+           against an unreachable CPE.
         """
         cid = self._cwmp_id
-        if cid in acs.tr069_server.list_cpes():
-            logger.info("%s: already registered with ACS as %s", self.device_name, cid)
-            return
-
-        logger.warning(
-            "%s: not yet registered with ACS (cwmp_id=%s); issuing reboot via console",
+        logger.info(
+            "%s: rebooted; sleeping %ds before polling ACS for re-registration",
             self.device_name,
-            cid,
+            _REBOOT_SETTLE_S,
         )
-        self._console.execute_command("reboot")
+        time.sleep(_REBOOT_SETTLE_S)
 
-        deadline = time.monotonic() + _ACS_REG_TIMEOUT_S
+        started = time.monotonic()
+        deadline = started + _ACS_REG_TIMEOUT_S - _REBOOT_SETTLE_S
         while time.monotonic() < deadline:
-            time.sleep(_ACS_REG_POLL_S)
             if cid in acs.tr069_server.list_cpes():
                 logger.info(
-                    "%s: registered with ACS as %s (took ~%.0fs after reboot)",
+                    "%s: re-registered with ACS as %s (~%.0fs post-reboot)",
                     self.device_name,
                     cid,
-                    _ACS_REG_TIMEOUT_S - (deadline - time.monotonic()),
+                    _REBOOT_SETTLE_S + (time.monotonic() - started),
                 )
                 return
+            time.sleep(_ACS_REG_POLL_S)
         raise TimeoutError(
-            f"{self.device_name}: CPE did not register with the ACS "
+            f"{self.device_name}: CPE did not re-register with the ACS "
             f"as {cid!r} within {_ACS_REG_TIMEOUT_S}s after a reboot"
         )
 

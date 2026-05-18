@@ -101,10 +101,10 @@ def _booted_driver():
     return driver, mock_console
 
 
-def test_boot_hook_skips_acs_wait_when_no_acs_in_inventory(monkeypatch):
-    """When the testbed has no ACS device, the boot hook degrades gracefully:
-    open console, log a warning, return. UCs that don't touch ACS still
-    work; UCs that do will fail later with their own clear error."""
+def test_boot_hook_reboots_even_without_acs(monkeypatch):
+    """No ACS in inventory: still issue the reboot (clean-slate semantic),
+    then sleep enough for the CPE to come back. Scenarios that need ACS
+    state will fail later with their own clear DeviceNotFoundError."""
     from unittest.mock import MagicMock, patch
     from vitro.exceptions import DeviceNotFoundError
     from cpe_plugin.devices import rpi_prplos_cpe
@@ -113,69 +113,6 @@ def test_boot_hook_skips_acs_wait_when_no_acs_in_inventory(monkeypatch):
     device_manager = MagicMock()
     device_manager.get_device_by_type.side_effect = DeviceNotFoundError("no ACS")
 
-    with patch.object(rpi_prplos_cpe, "open_console", return_value=console):
-        # Re-trigger boot to exercise the post-console branch.
-        driver._console = None
-        driver.vitro_device_boot(
-            config=driver._config,
-            cmdline_args=driver._cmdline_args,
-            device_manager=device_manager,
-        )
-
-    # Console was opened
-    assert driver._console is console
-    # No reboot was issued (no execute_command at all on the console)
-    assert console.execute_command.call_count == 0
-
-
-def test_boot_hook_no_op_when_cpe_already_registered():
-    """ACS already lists our cwmp_device_id → no reboot, just return."""
-    from unittest.mock import MagicMock, patch
-    from cpe_plugin.devices import rpi_prplos_cpe
-
-    driver, console = _booted_driver()
-    acs = MagicMock()
-    acs.tr069_server.list_cpes.return_value = [
-        "OTHER-CPE",
-        "00E04C-RPi4prplOS-1000000045048244",
-    ]
-    device_manager = MagicMock()
-    device_manager.get_device_by_type.return_value = acs
-
-    with patch.object(rpi_prplos_cpe, "open_console", return_value=console):
-        driver._console = None
-        driver.vitro_device_boot(
-            config=driver._config,
-            cmdline_args=driver._cmdline_args,
-            device_manager=device_manager,
-        )
-
-    acs.tr069_server.list_cpes.assert_called_once()
-    # No `reboot` command sent
-    assert not any(
-        c.args[0] == "reboot"
-        for c in console.execute_command.call_args_list
-    )
-
-
-def test_boot_hook_reboots_when_cpe_not_registered(monkeypatch):
-    """ACS doesn't know about our cwmp_device_id → issue `reboot` via
-    the console, then poll list_cpes until the CPE registers."""
-    from unittest.mock import MagicMock, patch
-    from cpe_plugin.devices import rpi_prplos_cpe
-
-    driver, console = _booted_driver()
-    acs = MagicMock()
-    # First poll: missing. Subsequent polls: present.
-    acs.tr069_server.list_cpes.side_effect = [
-        [],                                            # initial check
-        [],                                            # after reboot — still booting
-        ["00E04C-RPi4prplOS-1000000045048244"],        # registered
-    ]
-    device_manager = MagicMock()
-    device_manager.get_device_by_type.return_value = acs
-
-    # No real sleeps in unit tests
     monkeypatch.setattr(rpi_prplos_cpe.time, "sleep", lambda *_a, **_k: None)
 
     with patch.object(rpi_prplos_cpe, "open_console", return_value=console):
@@ -186,37 +123,105 @@ def test_boot_hook_reboots_when_cpe_not_registered(monkeypatch):
             device_manager=device_manager,
         )
 
-    # `reboot` command issued exactly once
+    assert driver._console is console
     reboot_calls = [
         c for c in console.execute_command.call_args_list
         if c.args[0] == "reboot"
     ]
     assert len(reboot_calls) == 1
-    # list_cpes was polled until the CPE registered
-    assert acs.tr069_server.list_cpes.call_count == 3
 
 
-def test_boot_hook_raises_timeout_when_cpe_never_registers(monkeypatch):
-    """If list_cpes never shows the CPE within the registration timeout,
-    raise so the test session fails loudly instead of running scenarios
-    against an unreachable CPE."""
+def test_boot_hook_always_reboots_then_waits_for_re_registration(monkeypatch):
+    """Full-boot semantic: issue reboot unconditionally, then wait for the
+    CPE to re-register. The settle-sleep is mocked; polling resolves on
+    the second call."""
     from unittest.mock import MagicMock, patch
     from cpe_plugin.devices import rpi_prplos_cpe
 
     driver, console = _booted_driver()
     acs = MagicMock()
-    acs.tr069_server.list_cpes.return_value = []  # never registers
+    # During the post-settle poll loop: first call returns missing,
+    # second returns present. The settle-sleep happens before either.
+    acs.tr069_server.list_cpes.side_effect = [
+        [],                                            # post-settle, still booting
+        ["00E04C-RPi4prplOS-1000000045048244"],        # re-registered
+    ]
+    device_manager = MagicMock()
+    device_manager.get_device_by_type.return_value = acs
+
+    monkeypatch.setattr(rpi_prplos_cpe.time, "sleep", lambda *_a, **_k: None)
+
+    with patch.object(rpi_prplos_cpe, "open_console", return_value=console):
+        driver._console = None
+        driver.vitro_device_boot(
+            config=driver._config,
+            cmdline_args=driver._cmdline_args,
+            device_manager=device_manager,
+        )
+
+    # `reboot` issued exactly once (always, regardless of prior state)
+    reboot_calls = [
+        c for c in console.execute_command.call_args_list
+        if c.args[0] == "reboot"
+    ]
+    assert len(reboot_calls) == 1
+    assert acs.tr069_server.list_cpes.call_count == 2
+
+
+def test_boot_hook_reboots_even_when_cpe_was_already_registered(monkeypatch):
+    """Pre-existing CPE record in the ACS doesn't short-circuit the reboot —
+    full boot is always clean-slate. This is the behaviour distinction
+    from --skip-boot."""
+    from unittest.mock import MagicMock, patch
+    from cpe_plugin.devices import rpi_prplos_cpe
+
+    driver, console = _booted_driver()
+    acs = MagicMock()
+    # Always shows our CPE — including before the reboot.
+    acs.tr069_server.list_cpes.return_value = [
+        "00E04C-RPi4prplOS-1000000045048244",
+    ]
+    device_manager = MagicMock()
+    device_manager.get_device_by_type.return_value = acs
+
+    monkeypatch.setattr(rpi_prplos_cpe.time, "sleep", lambda *_a, **_k: None)
+
+    with patch.object(rpi_prplos_cpe, "open_console", return_value=console):
+        driver._console = None
+        driver.vitro_device_boot(
+            config=driver._config,
+            cmdline_args=driver._cmdline_args,
+            device_manager=device_manager,
+        )
+
+    reboot_calls = [
+        c for c in console.execute_command.call_args_list
+        if c.args[0] == "reboot"
+    ]
+    assert len(reboot_calls) == 1, "full-boot must reboot even when already registered"
+
+
+def test_boot_hook_raises_timeout_when_cpe_never_re_registers(monkeypatch):
+    """If list_cpes never shows the CPE within the post-reboot timeout,
+    raise so the session fails loudly."""
+    from unittest.mock import MagicMock, patch
+    from cpe_plugin.devices import rpi_prplos_cpe
+
+    driver, console = _booted_driver()
+    acs = MagicMock()
+    acs.tr069_server.list_cpes.return_value = []  # never re-registers
     device_manager = MagicMock()
     device_manager.get_device_by_type.return_value = acs
 
     monkeypatch.setattr(rpi_prplos_cpe.time, "sleep", lambda *_a, **_k: None)
     # Cap the polling to a tight loop for the test
+    monkeypatch.setattr(rpi_prplos_cpe, "_REBOOT_SETTLE_S", 0.0)
     monkeypatch.setattr(rpi_prplos_cpe, "_ACS_REG_TIMEOUT_S", 0.1)
     monkeypatch.setattr(rpi_prplos_cpe, "_ACS_REG_POLL_S", 0.01)
 
     with patch.object(rpi_prplos_cpe, "open_console", return_value=console):
         driver._console = None
-        with pytest.raises(TimeoutError, match="register"):
+        with pytest.raises(TimeoutError, match="re-register"):
             driver.vitro_device_boot(
                 config=driver._config,
                 cmdline_args=driver._cmdline_args,
