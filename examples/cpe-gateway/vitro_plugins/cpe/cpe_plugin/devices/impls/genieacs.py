@@ -464,6 +464,12 @@ class GenieacsTr069Server:
             online = (datetime.now(timezone.utc) - last_inform).total_seconds() < 300
 
         info = (doc.get("Device", {}) or {}).get("DeviceInfo", {}) or {}
+        # _deviceId is GenieACS's stash of the Inform header fields
+        # ({_Manufacturer, _OUI, _ProductClass, _SerialNumber}). Always
+        # present even when individual Device.DeviceInfo.* leaves haven't
+        # been GPV'd — useful for showing "who is this CPE" without
+        # round-tripping the CPE.
+        header = doc.get("_deviceId", {}) or {}
 
         def _leaf(name: str) -> str | None:
             leaf = info.get(name)
@@ -474,9 +480,9 @@ class GenieacsTr069Server:
         return CpeConnectionStatus(
             online=online,
             last_inform_time=last_inform,
-            cached_manufacturer=_leaf("Manufacturer"),
-            cached_model=_leaf("ModelName"),
-            cached_serial_number=_leaf("SerialNumber"),
+            cached_manufacturer=_leaf("Manufacturer") or header.get("_Manufacturer"),
+            cached_model=_leaf("ModelName") or header.get("_ProductClass"),
+            cached_serial_number=_leaf("SerialNumber") or header.get("_SerialNumber"),
             cached_hardware_version=_leaf("HardwareVersion"),
             cached_software_version=_leaf("SoftwareVersion"),
         )

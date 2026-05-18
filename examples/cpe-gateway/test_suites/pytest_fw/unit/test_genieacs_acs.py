@@ -454,6 +454,38 @@ def test_get_cpe_connection_status_online_when_inform_recent(mock_client_cls):
 
 
 @patch("cpe_plugin.devices.impls.genieacs.httpx.Client")
+def test_get_cpe_connection_status_falls_back_to_deviceId_header(mock_client_cls):
+    """When Device.DeviceInfo.* leaves are unpopulated (CPE didn't include
+    them in its Inform's parameter list), fall back to the _deviceId
+    fields GenieACS captures from the Inform header. Reflects real
+    behaviour observed on the prplOS RPi testbed."""
+    mock_client = mock_client_cls.return_value
+    mock_client.get.return_value = MagicMock(
+        status_code=200,
+        json=lambda: [{
+            "_id": "00E04C-RPi4prplOS-1000000045048244",
+            "_lastInform": "2026-05-18T12:00:00.000Z",
+            "_deviceId": {
+                "_Manufacturer":  "prpl Foundation",
+                "_OUI":           "00E04C",
+                "_ProductClass":  "RPi4prplOS",
+                "_SerialNumber":  "1000000045048244",
+            },
+            "Device": {"DeviceInfo": {"_object": True}},  # leaves empty
+        }],
+    )
+
+    server = _server()
+    status = server.get_cpe_connection_status("00E04C-RPi4prplOS-1000000045048244")
+    assert status.cached_manufacturer  == "prpl Foundation"
+    assert status.cached_model         == "RPi4prplOS"
+    assert status.cached_serial_number == "1000000045048244"
+    # Leaves not in _deviceId stay None
+    assert status.cached_hardware_version is None
+    assert status.cached_software_version is None
+
+
+@patch("cpe_plugin.devices.impls.genieacs.httpx.Client")
 def test_get_cpe_connection_status_offline_when_inform_stale(mock_client_cls):
     mock_client = mock_client_cls.return_value
     mock_client.get.return_value = MagicMock(

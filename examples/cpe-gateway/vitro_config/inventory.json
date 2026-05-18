@@ -38,7 +38,8 @@
         "username": "root",
         "password": "bigfoot1",
         "ipv4_addr": "172.25.1.40",
-        "nbi_url": "http://172.25.1.40:7557"
+        "_comment_nbi_url": "ACS NBI listens on *:7557; data-plane 172.25.1.40 is only reachable from inside the rtr-wan bridge, so the test runner uses the mgmt-bridge IP instead.",
+        "nbi_url": "http://192.168.55.11:7557"
       }
     ]
   }
