@@ -8,15 +8,13 @@ only; no vitro device driver is registered for them.
 from vitro import hookimpl
 
 from cpe_plugin.devices.genieacs_acs import GenieacsAcs
+from cpe_plugin.devices.rpi_prplos_cpe import RpiPrplosCpe
 
 
 @hookimpl
 def vitro_add_devices():
-    """Register device types with Vitro.
-
-    Currently registers GenieacsAcs (Phase 2). RpiPrplosCpe lands in
-    Phase 3 Task 15.
-    """
+    """Register device types with Vitro."""
     return {
         "linux_acs": GenieacsAcs,
+        "linux_cpe": RpiPrplosCpe,
     }
