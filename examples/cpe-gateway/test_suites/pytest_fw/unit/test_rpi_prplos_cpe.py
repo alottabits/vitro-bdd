@@ -32,7 +32,6 @@ def test_rpi_prplos_cpe_satisfies_cpe_device_archetype():
         "conn_cmd": ["picocom -b 115200 /dev/ttyUSB0"],
         "lan_iface": "br-lan",
         "wan_iface": "eth1",
-        "cwmp_device_id": "00E04C-RPi4prplOS-1000000045048244",
     }
     cmdline = Namespace(save_console_logs="")
 
@@ -59,7 +58,6 @@ def test_cpe_driver_exposes_firewall_directly_not_via_routes():
         "conn_cmd": ["picocom -b 115200 /dev/ttyUSB0"],
         "lan_iface": "br-lan",
         "wan_iface": "eth1",
-        "cwmp_device_id": "00E04C-RPi4prplOS-1000000045048244",
     }
     driver = RpiPrplosCpe.__new__(RpiPrplosCpe)
     RpiPrplosCpe.__init__(driver, config, Namespace(save_console_logs=""))
@@ -76,8 +74,10 @@ def test_cpe_driver_exposes_firewall_directly_not_via_routes():
 # ---------------------------------------------------------------------------
 
 
-def _booted_driver():
-    """Construct an RpiPrplosCpe with a mocked open_console.
+def _booted_driver(cpe_id: str = "00E04C-RPi4prplOS-1000000045048244"):
+    """Construct an RpiPrplosCpe with a mocked open_console and a
+    pre-cached Tr069Client id so the boot hook doesn't round-trip
+    through the (mocked) console for `uci get cwmp.cpe.userid`.
 
     Returns (driver, mock_console). The driver's _console is set as
     if vitro_device_boot had completed the console-open step.
@@ -92,12 +92,13 @@ def _booted_driver():
         "conn_cmd": ["picocom -b 115200 /dev/ttyUSB0"],
         "lan_iface": "br-lan",
         "wan_iface": "eth1",
-        "cwmp_device_id": "00E04C-RPi4prplOS-1000000045048244",
     }
     driver = RpiPrplosCpe.__new__(RpiPrplosCpe)
     RpiPrplosCpe.__init__(driver, config, Namespace(save_console_logs=""))
     mock_console = MagicMock()
     driver._console = mock_console
+    # Skip the uci-get round-trip in boot-hook tests by pre-caching the id.
+    driver.tr069_client._cached_id = cpe_id
     return driver, mock_console
 
 

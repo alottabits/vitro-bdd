@@ -42,6 +42,7 @@ from vitro.libraries.vitro_pexpect import VitroPexpect
 
 from . import _linux_iface as _iface
 from ._connect import close_console, open_console
+from .impls.cpe_tr069 import IcwmpdTr069Client
 from .impls.uci import UciFirewall, UciFirewallZones
 
 logger = logging.getLogger(__name__)
@@ -90,16 +91,15 @@ class RpiPrplosCpe(VitroDevice):
     def __init__(self, config: dict, cmdline_args: Namespace) -> None:
         super().__init__(config, cmdline_args)
         self._console: VitroPexpect | None = None
-        self._cwmp_id: str = config["cwmp_device_id"]
         self._wan_iface: str = config.get("wan_iface", "eth1")
         self._lan_iface: str = config.get("lan_iface", "br-lan")
 
-        # Real capabilities driven by UCs.
+        # Real capabilities driven by UCs / live demos.
         self.firewall = UciFirewall(self)
         self.firewall_zones = UciFirewallZones(self)
+        self.tr069_client = IcwmpdTr069Client(self)
 
         # CpeDevice archetype stubs (out of v1 scope).
-        self.tr069_client       = _NotImplementedStub("tr069_client")
         self.device_management  = _NotImplementedStub("device_management")
         self.device_lifecycle   = _NotImplementedStub("device_lifecycle")
         self.hw_console         = _NotImplementedStub("hw_console")
@@ -140,6 +140,12 @@ class RpiPrplosCpe(VitroDevice):
         )
         logger.info("%s booted (console open via picocom)", self.device_name)
 
+        # Cache the CPE id BEFORE the reboot — the console may not be
+        # responsive immediately after the reboot is issued, and we need
+        # the id for the post-reboot re-registration poll.
+        cpe_id = self.tr069_client.get_id()
+        logger.info("%s: CPE id from CWMP config = %s", self.device_name, cpe_id)
+
         logger.warning(
             "%s: full-boot mode — issuing reboot to ensure clean post-reboot state",
             self.device_name,
@@ -160,7 +166,7 @@ class RpiPrplosCpe(VitroDevice):
             time.sleep(_REBOOT_SETTLE_S + 30)
             return
 
-        self._wait_for_acs_re_registration(acs)
+        self._wait_for_acs_re_registration(acs, cpe_id)
 
     @hookimpl(tryfirst=True)
     def vitro_skip_boot(self, config, cmdline_args, device_manager) -> None:
@@ -175,23 +181,22 @@ class RpiPrplosCpe(VitroDevice):
         )
         logger.info("%s skip-boot (console open; no reboot/registration check)", self.device_name)
 
-    def _wait_for_acs_re_registration(self, acs) -> None:
+    def _wait_for_acs_re_registration(self, acs, cpe_id: str) -> None:
         """After a reboot has been issued, wait for the CPE to re-register.
 
-        Pre-reboot, the ACS already lists our cwmp_device_id (stale
-        record). Polling list_cpes() too soon would trivially pass
-        against that stale entry before the CPE has actually cycled.
-        To avoid the false-positive race:
+        Pre-reboot, the ACS already lists our ``cpe_id`` (stale record).
+        Polling list_cpes() too soon would trivially pass against that
+        stale entry before the CPE has actually cycled. To avoid the
+        false-positive race:
 
         1. Sleep _REBOOT_SETTLE_S first — the CPE is definitely down
            and starting to come back by then.
         2. Then poll list_cpes() every _ACS_REG_POLL_S until our
-           cwmp_device_id appears (the *post-reboot* Boot Inform has
-           landed) or _ACS_REG_TIMEOUT_S total elapses → TimeoutError
-           so the session fails loudly rather than running scenarios
-           against an unreachable CPE.
+           cpe_id appears (the *post-reboot* Boot Inform has landed)
+           or _ACS_REG_TIMEOUT_S total elapses → TimeoutError so the
+           session fails loudly rather than running scenarios against
+           an unreachable CPE.
         """
-        cid = self._cwmp_id
         logger.info(
             "%s: rebooted; sleeping %ds before polling ACS for re-registration",
             self.device_name,
@@ -202,18 +207,18 @@ class RpiPrplosCpe(VitroDevice):
         started = time.monotonic()
         deadline = started + _ACS_REG_TIMEOUT_S - _REBOOT_SETTLE_S
         while time.monotonic() < deadline:
-            if cid in acs.tr069_server.list_cpes():
+            if cpe_id in acs.tr069_server.list_cpes():
                 logger.info(
                     "%s: re-registered with ACS as %s (~%.0fs post-reboot)",
                     self.device_name,
-                    cid,
+                    cpe_id,
                     _REBOOT_SETTLE_S + (time.monotonic() - started),
                 )
                 return
             time.sleep(_ACS_REG_POLL_S)
         raise TimeoutError(
             f"{self.device_name}: CPE did not re-register with the ACS "
-            f"as {cid!r} within {_ACS_REG_TIMEOUT_S}s after a reboot"
+            f"as {cpe_id!r} within {_ACS_REG_TIMEOUT_S}s after a reboot"
         )
 
     @hookimpl
