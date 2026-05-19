@@ -40,15 +40,29 @@ services:
         privileged: true
         hostname: router
 
-    wan:
+    # Two symmetric WAN-side hosts. Each can play either server or client
+    # depending on the role bound in the feature-file Background (sip-telephony
+    # pattern). UC-CPE-FW-03 specifically needs two distinct WAN destinations
+    # (wan_blocked vs wan_other); other UCs use one or the other.
+    wandevice1:
         image: ghcr.io/alottabits/test-components/wan:v1.2.0
-        container_name: wan
+        container_name: wandevice1
         network_mode: none
         environment:
             - DNS_UPSTREAM=127.0.0.1
             - LEGACY=yes
         privileged: true
-        hostname: wan
+        hostname: wandevice1
+
+    wandevice2:
+        image: ghcr.io/alottabits/test-components/wan:v1.2.0
+        container_name: wandevice2
+        network_mode: none
+        environment:
+            - DNS_UPSTREAM=127.0.0.1
+            - LEGACY=yes
+        privileged: true
+        hostname: wandevice2
 
     lan:
         image: ghcr.io/alottabits/test-components/lan:v1.2.0
@@ -150,7 +164,8 @@ services:
         hostname: orchestrator
         depends_on:
             - router
-            - wan
+            - wandevice1
+            - wandevice2
             - lan
             - dhcp
             - acs
