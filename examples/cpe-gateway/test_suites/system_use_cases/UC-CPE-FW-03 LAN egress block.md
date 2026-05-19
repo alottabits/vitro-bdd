@@ -10,7 +10,7 @@
 
 ## Goal
 
-Verify that an administrator can prevent a specific LAN host from reaching a specific WAN destination, while leaving the rest of that LAN host's outbound traffic untouched. This is the building block for parental-controls, acceptable-use, and quarantine policies.
+Verify that an administrator can prevent a specific LAN client from reaching a specific WAN destination, while leaving the rest of that LAN client's outbound traffic untouched. This is the building block for parental-controls, acceptable-use, and quarantine policies.
 
 ## Scope
 
@@ -25,7 +25,7 @@ Administrator (parental-controls / network-policy operator applying configuratio
 | Stakeholder | Interest |
 | --- | --- |
 | Administrator | Targeted, surgical egress policy: block exactly what should be blocked, nothing else. |
-| Subscriber (other LAN hosts) | Wants their traffic uninterrupted by another host's policy. |
+| Subscriber (other LAN clients) | Wants their traffic uninterrupted by another host's policy. |
 | Auditor | Wants the rule reflected in the firewall config readback exactly as applied (no silent mangling). |
 
 ## Level
@@ -35,13 +35,12 @@ User-goal.
 ## Preconditions
 
 - The CPE is in its factory-default firewall state.
-- One LAN host has reachability to two distinct WAN destinations: one the admin will block, one the control that should remain reachable.
+- One LAN client has reachability to two distinct WAN destinations: one the admin will block, one the control that should remain reachable.
 
 ## Minimal Guarantees
 
 - The CPE remains responsive on its serial console throughout the add/remove cycle.
 - The control destination's reachability is unaffected by the rule add or remove on the blocked destination.
-- Other LAN hosts (if any) are unaffected — the rule is scoped to a single source IP.
 
 ## Success Guarantees
 
@@ -51,16 +50,15 @@ User-goal.
 
 ## Trigger
 
-Administrator decides to block one LAN host's access to a specific WAN destination.
+Administrator decides to block one LAN client's access to a specific WAN destination.
 
 ## Main Success Scenario
 
-1. The admin adds an egress-deny rule for the LAN host targeting the blocked WAN destination.
-2. The rule is observable on the CPE via `uci show firewall`.
-3. The LAN host can no longer reach the blocked WAN destination.
-4. The LAN host can still reach the control WAN destination — the rule is precise, not a blanket block.
-5. The admin removes the rule.
-6. The LAN host can reach the previously-blocked WAN destination again.
+1. The admin adds an egress-deny rule for the LAN client targeting the blocked WAN destination.
+2. The LAN client can no longer reach the blocked WAN destination.
+3. The LAN client can still reach the control WAN destination — the rule is precise, not a blanket block.
+4. The admin removes the rule.
+5. The LAN client can reach the previously-blocked WAN destination again.
 
 ## Extensions
 

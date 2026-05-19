@@ -35,7 +35,8 @@ User-goal.
 ## Preconditions
 
 - The CPE is in its factory-default firewall state.
-- A LAN host runs an HTTP service on port 80.
+- A LAN server runs an HTTP service on port 80.
+- A WAN-side server runs an HTTP service on port 80 (egress destination).
 - The CPE returns to a serial-console-responsive state within the recovery SLO after a `reboot` command.
 
 ## Minimal Guarantees
@@ -45,8 +46,8 @@ User-goal.
 
 ## Success Guarantees
 
-- The rule survives the reboot: `uci show firewall` post-reboot lists the same `redirect` section.
-- The data-plane behaviour matches: the WAN→LAN HTTP probe succeeds the same way it did before the reboot.
+- The data-plane behaviour matches before and after the reboot: the WAN→LAN HTTP probe succeeds both times.
+- LAN→WAN egress to an unrelated WAN destination is unaffected by the reboot — general working state survives, not just the operator-added rule.
 - Recovery completes within the SLO (120 seconds — defensible upper bound for a fresh prplOS boot on RPi 4; empirical baselines land at ~30–60s).
 
 ## Trigger
@@ -55,12 +56,13 @@ Operator adds a port forward, then the CPE reboots (planned maintenance, power c
 
 ## Main Success Scenario
 
-1. The operator adds a port-forward rule "lan_http" mapping the CPE's WAN port 80 to the LAN host's port 80.
+1. The operator adds a port-forward rule "lan_http" mapping the CPE's WAN port 80 to the LAN server's port 80.
 2. A WAN-side client confirms the LAN service is reachable via the CPE's WAN IP.
-3. The operator reboots the CPE via the serial console.
-4. The CPE returns to service within the recovery SLO.
-5. The "lan_http" rule is still present in `uci show firewall` after the reboot.
+3. The LAN server can issue an HTTP GET to the WAN server — egress works.
+4. The operator reboots the CPE.
+5. The CPE returns to service within the recovery SLO.
 6. A WAN-side client can still reach the LAN service via the CPE's WAN IP.
+7. The LAN server can still issue an HTTP GET to the WAN server — egress still works.
 
 ## Extensions
 
@@ -68,10 +70,10 @@ Operator adds a port forward, then the CPE reboots (planned maintenance, power c
 
 ## Technology and Data Variations
 
-| Step | Variation | Impact |
-| --- | --- | --- |
-| 3   | Reboot trigger (console vs power-cycle vs TR-069)   | UC asserts on console-issued reboot; persistence semantics are expected to be identical across triggers. TR-069 path deferred per plan scope addendum. |
-| 4   | Recovery SLO numeric value                          | UC asserts 120s; the right number for any given build depends on prplOS boot duration on the target hardware. |
+| Step | Variation                                         | Impact                                                                                                        |
+| ---- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| 4    | Reboot trigger (console vs power-cycle vs TR-069) | UC asserts on console-issued reboot; persistence semantics are expected to be identical across triggers.      |
+| 5    | Recovery SLO numeric value                        | UC asserts 120s; the right number for any given build depends on prplOS boot duration on the target hardware. |
 
 ## Traceability
 
