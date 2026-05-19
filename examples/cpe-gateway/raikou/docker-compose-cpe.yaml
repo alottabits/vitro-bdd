@@ -109,6 +109,32 @@ services:
         volumes:
             - opt_volume:/opt
 
+    # Tails Docker JSON log files; unified output at ./logs/cpe-testbed.log.
+    # No OVS attachment (not in config_cpe.json) — sits on the Docker default
+    # network only since it needs the Docker socket and no test-plane traffic.
+    log-collector:
+        container_name: log-collector
+        image: fluent/fluent-bit:3.2
+        network_mode: none
+        volumes:
+            - /var/run/docker.sock:/var/run/docker.sock:ro
+            - /var/lib/docker/containers:/var/lib/docker/containers:ro
+            - ./components/log-collector/fluent-bit.conf:/fluent-bit/etc/fluent-bit.conf:ro
+            - ./components/log-collector/parsers.conf:/fluent-bit/etc/parsers.conf:ro
+            - ./components/log-collector/format.lua:/fluent-bit/etc/format.lua:ro
+            - ./logs:/logs
+            - fluent-bit-db:/fluent-bit/db
+        hostname: log-collector
+        restart: unless-stopped
+        deploy:
+            resources:
+                limits:
+                    cpus: '0.25'
+                    memory: 128M
+                reservations:
+                    cpus: '0.1'
+                    memory: 64M
+
     raikou-net:
         container_name: orchestrator
         image: ghcr.io/ketantewari/raikou/orchestrator:v1
@@ -133,3 +159,5 @@ volumes:
     data_db:
     data_configdb:
     opt_volume:
+    fluent-bit-db:
+        driver: local
