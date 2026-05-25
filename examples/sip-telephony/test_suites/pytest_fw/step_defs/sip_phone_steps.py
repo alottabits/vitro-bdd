@@ -186,39 +186,31 @@ def verify_sip_message_in_logs(
     return True
 
 
-def verify_rtp_session(phone: Any) -> bool:
+def verify_rtp_session(phone: SipPhoneDevice) -> bool:
     """Verify RTP session is active on phone.
 
-    Substrate-coupled by necessity: drives the device's underlying pexpect
-    console (``sendline`` / ``expect`` / ``before`` / ``prompt``) directly
-    to inspect RTP UDP-port bindings. These attributes are not part of
-    the SIP-phone capability protocol nor the device archetype; they are
-    pexpect-level concerns inherited through the Linux substrate. The
-    ``Any`` typing acknowledges that without bouncing through the plugin
-    type system.
+    Checks if the L4 driver implements the SipPhoneWhiteBox diagnostic extension
+    to verify RTP UDP port bindings, gracefully handling drivers that do not
+    (or environments using --null-audio where bindings might not exist).
 
     Args:
-        phone: Phone fixture exposing pexpect console attributes
+        phone: Phone fixture instance
 
     Returns:
-        True if RTP session appears active, False otherwise
+        True if RTP session appears active or cannot be verified (non-fatal),
+        False otherwise
     """
     try:
-        # Check if RTP ports are listening
-        # pjsua typically uses ports in range 4000-4999 for RTP
-        phone.sendline(
-            "netstat -un | grep -E ':(400[0-9]|40[1-9][0-9]|4[1-9][0-9]{2})'"
-        )
-        phone.expect(phone.prompt, timeout=2)
-        output = phone.before
-
-        # If we see UDP ports in RTP range, RTP session is active
-        if "udp" in output.lower() or "UDP" in output:
-            print(f"✓ RTP session active on {phone.device_name} (UDP ports detected)")
+        # Check if the driver supports the white-box extension
+        if hasattr(phone.sip_phone, "has_rtp_udp_bindings"):
+            is_active = phone.sip_phone.has_rtp_udp_bindings()
+            if is_active:
+                print(f"✓ RTP session active on {phone.device_name} (UDP ports detected)")
+            else:
+                print(f"No RTP ports detected on {phone.device_name} (--null-audio mode)")
             return True
         else:
-            print(f"No RTP ports detected on {phone.device_name} (--null-audio mode)")
-            # With --null-audio, RTP may not be visible, so this is not a failure
+            print(f"Warning: {phone.device_name} does not support SipPhoneWhiteBox; cannot verify RTP sockets.")
             return True
     except Exception as e:
         print(f"Warning: Could not verify RTP session: {e}")
