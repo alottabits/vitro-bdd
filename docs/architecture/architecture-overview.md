@@ -297,6 +297,10 @@ Step definitions may:
 4. Pin a route only when the test needs it; default-route access is preferred for portability.
 5. **Never access the raw console directly** (no `device.console.sendline` or `pexpect` inside step definitions). If a test needs diagnostic introspection (e.g., checking active UDP sockets), that logic must be encapsulated within the driver and formally exposed via a `<Capability>WhiteBox` protocol (e.g., `SipPhoneWhiteBox`).
 
+### Unit testing and mocking protocols
+
+Because capability protocols rely on type hints for nested namespaces (e.g., `netem: NetemController`), standard Python `MagicMock(spec=...)` cannot be used to mock aggregate devices, as it rejects assignments to annotated attributes. Test suites in `vitro-bdd` deliberately use plain `MagicMock()` for device handles to allow compositional setup (e.g., `device.netem = MagicMock()`). This removes runtime contract validation during test execution; therefore, **running static type checkers (mypy/pyright) against the test code itself is mandatory** to ensure tests are calling valid protocol methods and haven't fallen into the "black hole" of a plain mock.
+
 ### Configuration
 
 - `vitro_config/inventory.json` — per-testbed device list (mapped to drivers by `device_type`).
