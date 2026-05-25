@@ -149,20 +149,32 @@ examples/<name>/vitro_plugins/<short>/
 A driver inherits `VitroDevice` directly, calls plugin-local connectivity helpers from its `vitro_device_boot` hookimpl, and assigns capability implementations to namespaced attributes:
 
 ```python
+from typing import ClassVar
 from vitro import hookimpl
 from vitro.devices.base_devices.vitro_device import VitroDevice
 
 from ._connect import open_console, close_console
 from .impls.uci import UciFirewall
 
+class RpiPrplosCpeCliRoute:
+    pass
+
 class RpiPrplosCpe(VitroDevice):
     device_type = "linux_cpe"
+    routes: ClassVar[tuple[str, ...]] = ("cli",)
+    default_route: ClassVar[str] = "cli"
 
     def __init__(self, config, cmdline_args):
         super().__init__(config, cmdline_args)
         self._console = None
-        self.firewall = UciFirewall(self)        # satisfies Firewall
-        # ... other capability impls assigned here ...
+        
+        self.cli = RpiPrplosCpeCliRoute()
+        self.cli.firewall = UciFirewall(self)    # satisfies Firewall
+        # ... other capability impls assigned to self.cli ...
+
+        # Default-route aliasing
+        default = getattr(self, self.default_route)
+        self.firewall = default.firewall
 
     @hookimpl
     def vitro_device_boot(self):
@@ -247,14 +259,19 @@ class CpeWithSipPhone(VitroDevice):
 
 This makes test code immune to driver-class identity. Whether `phone1` is a `PjsuaPhone` (SIP only) or a `CpeWithSipPhone` (CPE + SIP), `phone.sip_phone.dial(...)` always resolves through the same Protocol.
 
-### Route convention (driver-side multi-transport)
+### Route convention (driver-side transport selection)
 
-When a device exposes the same capability through multiple transports (UCI + TR-069 on a CPE, REST NBI + GUI on an ACS), drivers use a **route convention**:
+When a device exposes capabilities through transports (UCI + TR-069 on a CPE, REST NBI + GUI on an ACS, or even just a single CLI on a WanServer), drivers use a **route convention**:
 
-- Each transport-distinct route is a sub-namespace on the device: `device.uci`, `device.tr069`.
+- Each transport-distinct route is a sub-namespace on the device: `device.uci`, `device.tr069`, `device.cli`.
 - A `routes: ClassVar[tuple[str, ...]]` declares discoverable transports.
 - A `default_route: ClassVar[str]` selects which route the device-root attributes alias to (`device.firewall` becomes `device.<default_route>.firewall`).
 - Route protocols (e.g. `UciRoute`, `Tr069Route`) live **inside the plugin**, never in `testprotocols`. The CTRL artifact stays transport-blind.
+
+**Important:** Even if a device only exposes a single transport (e.g., just a CLI), it must still implement the Route Convention (declaring `routes = ("cli",)` and aliasing the default route). This uniform overhead guarantees:
+1. **Generic Parity Testing:** Test functions can blindly iterate `for route in device.routes:` across all devices without type-checking or branching logic.
+2. **Type-Safe Introspection:** It allows tests to pin the explicit route (e.g., `device.cli.firewall`) to demand a richer `<Capability>WhiteBox` contract, rather than settling for the black-box contract at the default root.
+3. **Future-Proofing:** Adding a second transport later requires zero refactoring of existing step definitions or default capability assignments.
 
 ```python
 device.firewall.add_rule(chain, rule)              # default route — terse
@@ -278,6 +295,7 @@ Step definitions may:
 2. Call a capability method directly when there is no framing.
 3. Never reference a concrete plugin driver class — always go through the capability protocol.
 4. Pin a route only when the test needs it; default-route access is preferred for portability.
+5. **Never access the raw console directly** (no `device.console.sendline` or `pexpect` inside step definitions). If a test needs diagnostic introspection (e.g., checking active UDP sockets), that logic must be encapsulated within the driver and formally exposed via a `<Capability>WhiteBox` protocol (e.g., `SipPhoneWhiteBox`).
 
 ### Configuration
 
