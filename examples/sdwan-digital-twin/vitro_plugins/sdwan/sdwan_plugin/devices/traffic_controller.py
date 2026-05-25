@@ -69,9 +69,10 @@ class LinuxTrafficController(VitroDevice):
         self.cli.netem = LinuxNetemImpl(self)
         self.cli.ip_interface = LinuxIpInterfaceImpl(self)
 
-        # Root aliases
-        self.netem = self.cli.netem
-        self.ip_interface = self.cli.ip_interface
+        # Default-route aliasing — single source of truth: default_route
+        default = getattr(self, self.default_route)
+        self.netem = default.netem
+        self.ip_interface = default.ip_interface
 
     # ------------------------------------------------------------------
     # Lifecycle

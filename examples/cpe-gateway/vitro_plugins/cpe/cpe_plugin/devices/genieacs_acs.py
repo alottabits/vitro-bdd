@@ -17,6 +17,8 @@ from __future__ import annotations
 import logging
 from argparse import Namespace
 
+from typing import ClassVar
+
 from vitro import hookimpl
 from vitro.devices.base_devices.vitro_device import VitroDevice
 from vitro.libraries.vitro_pexpect import VitroPexpect
@@ -32,10 +34,17 @@ from .impls.genieacs import (
 logger = logging.getLogger(__name__)
 
 
+class GenieacsAcsCliRoute:
+    """CLI/API transport route for GenieACS."""
+    pass
+
+
 class GenieacsAcs(VitroDevice):
     """GenieACS driver — TR-069 NBI in front of MongoDB-backed inventory."""
 
     device_type = "linux_acs"
+    routes: ClassVar[tuple[str, ...]] = ("cli",)
+    default_route: ClassVar[str] = "cli"
 
     def __init__(self, config: dict, cmdline_args: Namespace) -> None:
         super().__init__(config, cmdline_args)
@@ -44,11 +53,20 @@ class GenieacsAcs(VitroDevice):
             "nbi_url", f"http://{config.get('ipv4_addr', '127.0.0.1')}:7557"
         )
 
+        self.cli = GenieacsAcsCliRoute()
+
         # AcsDevice capability namespaces
-        self.tr069_server  = GenieacsTr069Server(self)
-        self.packet_filter = HostPacketFilter(self)
-        self.pcap          = TcpdumpCapture(self)
-        self.file_transfer = ScpFileTransfer(self)
+        self.cli.tr069_server  = GenieacsTr069Server(self)
+        self.cli.packet_filter = HostPacketFilter(self)
+        self.cli.pcap          = TcpdumpCapture(self)
+        self.cli.file_transfer = ScpFileTransfer(self)
+
+        # Default-route aliasing — single source of truth: default_route
+        default = getattr(self, self.default_route)
+        self.tr069_server = default.tr069_server
+        self.packet_filter = default.packet_filter
+        self.pcap = default.pcap
+        self.file_transfer = default.file_transfer
 
     @hookimpl
     def vitro_device_boot(self, config, cmdline_args, device_manager) -> None:

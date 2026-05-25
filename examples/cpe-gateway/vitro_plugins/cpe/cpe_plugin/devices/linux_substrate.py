@@ -53,6 +53,11 @@ class _NotImplementedStub:
 # ---------------------------------------------------------------------------
 
 
+class WanServerCliRoute:
+    """CLI transport route for WanServer."""
+    pass
+
+
 class WanServer(VitroDevice):
     """WAN-side Linux container driver (HTTP/iperf/DNS endpoint).
 
@@ -62,28 +67,51 @@ class WanServer(VitroDevice):
     """
 
     device_type: ClassVar[str] = "linux_wan_server"
+    routes: ClassVar[tuple[str, ...]] = ("cli",)
+    default_route: ClassVar[str] = "cli"
 
     def __init__(self, config: dict, cmdline_args: Namespace) -> None:
         super().__init__(config, cmdline_args)
         self._console: VitroPexpect | None = None
 
+        self.cli = WanServerCliRoute()
+
         # WanServerDevice capability stubs
-        self.ip_interface   = _NotImplementedStub("ip_interface")
-        self.ip_routing     = _NotImplementedStub("ip_routing")
-        self.dhcp_client    = _NotImplementedStub("dhcp_client")
-        self.http_client    = _NotImplementedStub("http_client")
-        self.http_server    = _NotImplementedStub("http_server")
-        self.dns_client     = _NotImplementedStub("dns_client")
-        self.iperf_client   = _NotImplementedStub("iperf_client")
-        self.iperf_server   = _NotImplementedStub("iperf_server")
-        self.pcap           = _NotImplementedStub("pcap")
-        self.ntp_client     = _NotImplementedStub("ntp_client")
-        self.nmap_scanner   = _NotImplementedStub("nmap_scanner")
-        self.file_transfer  = _NotImplementedStub("file_transfer")
-        self.snmp_client    = _NotImplementedStub("snmp_client")
-        self.packet_filter  = _NotImplementedStub("packet_filter")
-        self.nat            = _NotImplementedStub("nat")
-        self.conntrack      = _NotImplementedStub("conntrack")
+        self.cli.ip_interface   = _NotImplementedStub("ip_interface")
+        self.cli.ip_routing     = _NotImplementedStub("ip_routing")
+        self.cli.dhcp_client    = _NotImplementedStub("dhcp_client")
+        self.cli.http_client    = _NotImplementedStub("http_client")
+        self.cli.http_server    = _NotImplementedStub("http_server")
+        self.cli.dns_client     = _NotImplementedStub("dns_client")
+        self.cli.iperf_client   = _NotImplementedStub("iperf_client")
+        self.cli.iperf_server   = _NotImplementedStub("iperf_server")
+        self.cli.pcap           = _NotImplementedStub("pcap")
+        self.cli.ntp_client     = _NotImplementedStub("ntp_client")
+        self.cli.nmap_scanner   = _NotImplementedStub("nmap_scanner")
+        self.cli.file_transfer  = _NotImplementedStub("file_transfer")
+        self.cli.snmp_client    = _NotImplementedStub("snmp_client")
+        self.cli.packet_filter  = _NotImplementedStub("packet_filter")
+        self.cli.nat            = _NotImplementedStub("nat")
+        self.cli.conntrack      = _NotImplementedStub("conntrack")
+
+        # Default-route aliasing — single source of truth: default_route
+        default = getattr(self, self.default_route)
+        self.ip_interface = default.ip_interface
+        self.ip_routing = default.ip_routing
+        self.dhcp_client = default.dhcp_client
+        self.http_client = default.http_client
+        self.http_server = default.http_server
+        self.dns_client = default.dns_client
+        self.iperf_client = default.iperf_client
+        self.iperf_server = default.iperf_server
+        self.pcap = default.pcap
+        self.ntp_client = default.ntp_client
+        self.nmap_scanner = default.nmap_scanner
+        self.file_transfer = default.file_transfer
+        self.snmp_client = default.snmp_client
+        self.packet_filter = default.packet_filter
+        self.nat = default.nat
+        self.conntrack = default.conntrack
 
     @hookimpl
     def vitro_device_boot(self, config, cmdline_args, device_manager) -> None:
@@ -114,6 +142,11 @@ class WanServer(VitroDevice):
 # ---------------------------------------------------------------------------
 
 
+class LanClientCliRoute:
+    """CLI transport route for LanClient."""
+    pass
+
+
 class LanClient(VitroDevice):
     """LAN-side Linux container driver (HTTP client, traffic source).
 
@@ -123,29 +156,53 @@ class LanClient(VitroDevice):
     """
 
     device_type: ClassVar[str] = "linux_lan_client"
+    routes: ClassVar[tuple[str, ...]] = ("cli",)
+    default_route: ClassVar[str] = "cli"
 
     def __init__(self, config: dict, cmdline_args: Namespace) -> None:
         super().__init__(config, cmdline_args)
         self._console: VitroPexpect | None = None
 
+        self.cli = LanClientCliRoute()
+
         # LanClientDevice capability stubs
-        self.ip_interface     = _NotImplementedStub("ip_interface")
-        self.ip_routing       = _NotImplementedStub("ip_routing")
-        self.dhcp_client      = _NotImplementedStub("dhcp_client")
-        self.http_client      = _NotImplementedStub("http_client")
-        self.http_server      = _NotImplementedStub("http_server")
-        self.dns_client       = _NotImplementedStub("dns_client")
-        self.iperf_client     = _NotImplementedStub("iperf_client")
-        self.iperf_server     = _NotImplementedStub("iperf_server")
-        self.pcap             = _NotImplementedStub("pcap")
-        self.upnp_client      = _NotImplementedStub("upnp_client")
-        self.multicast_client = _NotImplementedStub("multicast_client")
-        self.ntp_client       = _NotImplementedStub("ntp_client")
-        self.nmap_scanner     = _NotImplementedStub("nmap_scanner")
-        self.file_transfer    = _NotImplementedStub("file_transfer")
-        self.packet_filter    = _NotImplementedStub("packet_filter")
-        self.arp_client       = _NotImplementedStub("arp_client")
-        self.vlan_client      = _NotImplementedStub("vlan_client")
+        self.cli.ip_interface     = _NotImplementedStub("ip_interface")
+        self.cli.ip_routing       = _NotImplementedStub("ip_routing")
+        self.cli.dhcp_client      = _NotImplementedStub("dhcp_client")
+        self.cli.http_client      = _NotImplementedStub("http_client")
+        self.cli.http_server      = _NotImplementedStub("http_server")
+        self.cli.dns_client       = _NotImplementedStub("dns_client")
+        self.cli.iperf_client     = _NotImplementedStub("iperf_client")
+        self.cli.iperf_server     = _NotImplementedStub("iperf_server")
+        self.cli.pcap             = _NotImplementedStub("pcap")
+        self.cli.upnp_client      = _NotImplementedStub("upnp_client")
+        self.cli.multicast_client = _NotImplementedStub("multicast_client")
+        self.cli.ntp_client       = _NotImplementedStub("ntp_client")
+        self.cli.nmap_scanner     = _NotImplementedStub("nmap_scanner")
+        self.cli.file_transfer    = _NotImplementedStub("file_transfer")
+        self.cli.packet_filter    = _NotImplementedStub("packet_filter")
+        self.cli.arp_client       = _NotImplementedStub("arp_client")
+        self.cli.vlan_client      = _NotImplementedStub("vlan_client")
+
+        # Default-route aliasing — single source of truth: default_route
+        default = getattr(self, self.default_route)
+        self.ip_interface = default.ip_interface
+        self.ip_routing = default.ip_routing
+        self.dhcp_client = default.dhcp_client
+        self.http_client = default.http_client
+        self.http_server = default.http_server
+        self.dns_client = default.dns_client
+        self.iperf_client = default.iperf_client
+        self.iperf_server = default.iperf_server
+        self.pcap = default.pcap
+        self.upnp_client = default.upnp_client
+        self.multicast_client = default.multicast_client
+        self.ntp_client = default.ntp_client
+        self.nmap_scanner = default.nmap_scanner
+        self.file_transfer = default.file_transfer
+        self.packet_filter = default.packet_filter
+        self.arp_client = default.arp_client
+        self.vlan_client = default.vlan_client
 
     @hookimpl
     def vitro_device_boot(self, config, cmdline_args, device_manager) -> None:

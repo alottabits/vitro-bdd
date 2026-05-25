@@ -45,6 +45,7 @@ from . import _linux_iface as _iface
 from ._connect import close_console, open_console
 from .impls.cpe_tr069 import IcwmpdTr069Client
 from .impls.uci import UciFirewall, UciFirewallZones
+from .impls.linux_net import LinuxIpInterfaceImpl
 
 logger = logging.getLogger(__name__)
 
@@ -85,10 +86,17 @@ class _NotImplementedStub:
         )
 
 
+class RpiPrplosCpeCliRoute:
+    """CLI transport route for RpiPrplosCpe."""
+    pass
+
+
 class RpiPrplosCpe(VitroDevice):
     """RPi 4 prplOS CPE driver (serial console + UCI)."""
 
     device_type: ClassVar[str] = "linux_cpe"
+    routes: ClassVar[tuple[str, ...]] = ("cli",)
+    default_route: ClassVar[str] = "cli"
 
     def __init__(self, config: dict, cmdline_args: Namespace) -> None:
         super().__init__(config, cmdline_args)
@@ -96,26 +104,54 @@ class RpiPrplosCpe(VitroDevice):
         self._wan_iface: str = config.get("wan_iface", "eth1")
         self._lan_iface: str = config.get("lan_iface", "br-lan")
 
+        self.cli = RpiPrplosCpeCliRoute()
+
         # Real capabilities driven by UCs / live demos.
-        self.firewall = UciFirewall(self)
-        self.firewall_zones = UciFirewallZones(self)
-        self.tr069_client = IcwmpdTr069Client(self)
+        self.cli.firewall = UciFirewall(self)
+        self.cli.firewall_zones = UciFirewallZones(self)
+        self.cli.tr069_client = IcwmpdTr069Client(self)
+        self.cli.ip_interface = LinuxIpInterfaceImpl(self)
+
+        # Root aliases
+        self.firewall = self.cli.firewall
+        self.firewall_zones = self.cli.firewall_zones
+        self.tr069_client = self.cli.tr069_client
+        self.ip_interface = self.cli.ip_interface
 
         # CpeDevice archetype stubs (out of v1 scope).
-        self.device_management  = _NotImplementedStub("device_management")
-        self.device_lifecycle   = _NotImplementedStub("device_lifecycle")
-        self.hw_console         = _NotImplementedStub("hw_console")
-        self.wifi_radio         = _NotImplementedStub("wifi_radio")
-        self.wifi_bss           = _NotImplementedStub("wifi_bss")
-        self.wifi_stations      = _NotImplementedStub("wifi_stations")
-        self.wifi_rf            = _NotImplementedStub("wifi_rf")
-        self.wifi_transitions   = _NotImplementedStub("wifi_transitions")
-        self.wifi_onboarding    = _NotImplementedStub("wifi_onboarding")
-        self.ip_interface       = _NotImplementedStub("ip_interface")
-        self.ip_routing         = _NotImplementedStub("ip_routing")
-        self.nat                = _NotImplementedStub("nat")
-        self.conntrack          = _NotImplementedStub("conntrack")
-        self.ntp_client         = _NotImplementedStub("ntp_client")
+        self.cli.device_management  = _NotImplementedStub("device_management")
+        self.cli.device_lifecycle   = _NotImplementedStub("device_lifecycle")
+        self.cli.hw_console         = _NotImplementedStub("hw_console")
+        self.cli.wifi_radio         = _NotImplementedStub("wifi_radio")
+        self.cli.wifi_bss           = _NotImplementedStub("wifi_bss")
+        self.cli.wifi_stations      = _NotImplementedStub("wifi_stations")
+        self.cli.wifi_rf            = _NotImplementedStub("wifi_rf")
+        self.cli.wifi_transitions   = _NotImplementedStub("wifi_transitions")
+        self.cli.wifi_onboarding    = _NotImplementedStub("wifi_onboarding")
+        self.cli.ip_routing         = _NotImplementedStub("ip_routing")
+        self.cli.nat                = _NotImplementedStub("nat")
+        self.cli.conntrack          = _NotImplementedStub("conntrack")
+        self.cli.ntp_client         = _NotImplementedStub("ntp_client")
+
+        # Default-route aliasing — single source of truth: default_route
+        default = getattr(self, self.default_route)
+        self.firewall = default.firewall
+        self.firewall_zones = default.firewall_zones
+        self.tr069_client = default.tr069_client
+        self.ip_interface = default.ip_interface
+        self.device_management = default.device_management
+        self.device_lifecycle = default.device_lifecycle
+        self.hw_console = default.hw_console
+        self.wifi_radio = default.wifi_radio
+        self.wifi_bss = default.wifi_bss
+        self.wifi_stations = default.wifi_stations
+        self.wifi_rf = default.wifi_rf
+        self.wifi_transitions = default.wifi_transitions
+        self.wifi_onboarding = default.wifi_onboarding
+        self.ip_routing = default.ip_routing
+        self.nat = default.nat
+        self.conntrack = default.conntrack
+        self.ntp_client = default.ntp_client
 
     # ------------------------------------------------------------------
     # Lifecycle hooks
@@ -307,20 +343,6 @@ class RpiPrplosCpe(VitroDevice):
 
     def get_interactive_consoles(self) -> dict[str, VitroPexpect]:
         return {"console": self._console} if self._console else {}
-
-    # Standard Linux interface helpers, delegated to the substrate module
-    # (same pattern as examples/sip-telephony's PjsuaPhone).
-    def get_interface_ipv4addr(self, interface: str) -> str:
-        return _iface.iface_ipv4(self._require_console(), interface)
-
-    def get_interface_ipv6addr(self, interface: str) -> str:
-        return _iface.iface_ipv6(self._require_console(), interface)
-
-    def get_interface_macaddr(self, interface: str) -> str:
-        return _iface.iface_mac(self._require_console(), interface)
-
-    def is_link_up(self, interface: str, pattern: str = "BROADCAST,MULTICAST,UP") -> bool:
-        return _iface.is_link_up(self._require_console(), interface, pattern)
 
     def _require_console(self) -> VitroPexpect:
         if self._console is None:

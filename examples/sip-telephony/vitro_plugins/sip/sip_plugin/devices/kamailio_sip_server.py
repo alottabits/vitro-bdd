@@ -72,9 +72,11 @@ class KamailioSipServer(VitroDevice):
         self.cli.pcap = LinuxPcapCaptureImpl(self)
         self.cli.file_transfer = LinuxFileTransferImpl(self)
 
-        self.sip_server = self.cli.sip_server
-        self.pcap = self.cli.pcap
-        self.file_transfer = self.cli.file_transfer
+        # Default-route aliasing — single source of truth: default_route
+        default = getattr(self, self.default_route)
+        self.sip_server = default.sip_server
+        self.pcap = default.pcap
+        self.file_transfer = default.file_transfer
 
     @hookimpl
     def vitro_device_boot(self, config, cmdline_args, device_manager) -> None:

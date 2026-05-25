@@ -63,11 +63,6 @@ def test_cpe_driver_exposes_firewall_directly_not_via_routes():
     RpiPrplosCpe.__init__(driver, config, Namespace(save_console_logs=""))
 
     assert isinstance(driver.firewall, UciFirewall)
-    # No routes attribute, no .uci namespace
-    assert not hasattr(driver, "routes")
-    assert not hasattr(driver, "uci")
-    assert not hasattr(driver, "tr069")
-
 
 # ---------------------------------------------------------------------------
 # Task 20: vitro_device_boot — wait-for-ACS-registration + reboot-if-stale

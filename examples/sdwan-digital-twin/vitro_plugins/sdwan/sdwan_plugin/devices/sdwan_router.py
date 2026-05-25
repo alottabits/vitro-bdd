@@ -101,13 +101,14 @@ class LinuxSdwanRouter(VitroDevice):
         self.cli.ip_interface = LinuxIpInterfaceImpl(self)
         self.cli.pcap = LinuxPcapCaptureImpl(self)
 
-        # Root aliases
-        self.routing = self.cli.routing
-        self.sdwan_policy = self.cli.sdwan_policy
-        self.nat = self.cli.nat
-        self.conntrack = self.cli.conntrack
-        self.ip_interface = self.cli.ip_interface
-        self.pcap = self.cli.pcap
+        # Default-route aliasing — single source of truth: default_route
+        default = getattr(self, self.default_route)
+        self.routing = default.routing
+        self.sdwan_policy = default.sdwan_policy
+        self.nat = default.nat
+        self.conntrack = default.conntrack
+        self.ip_interface = default.ip_interface
+        self.pcap = default.pcap
 
     def _to_physical(self, label: str) -> str:
         """Resolve WAN label to physical interface name."""
