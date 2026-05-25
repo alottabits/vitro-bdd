@@ -34,12 +34,10 @@ from typing import ClassVar
 
 from vitro import hookimpl
 from vitro.devices.base_devices.vitro_device import VitroDevice
-from vitro.exceptions import SCPConnectionError
-from vitro.libraries.connections.local_cmd import LocalCmd
 from vitro.libraries.vitro_pexpect import VitroPexpect
 
 from . import _linux_iface as _iface
-from ._connect import _normalize_prompt, close_console, open_console
+from ._connect import close_console, open_console
 from .impls.kamailio_server import KamailioSipServerImpl
 from .impls.linux_net import LinuxPcapCaptureImpl, LinuxFileTransferImpl
 
@@ -122,42 +120,3 @@ class KamailioSipServer(VitroDevice):
             msg = f"{self.device_name}: not connected"
             raise RuntimeError(msg)
         return self._console
-
-    def scp_device_file_to_local(self, local_path: str, source_path: str) -> None:
-        """Copy a file from the SIP server to local via SCP."""
-        username = self._config["username"]
-        password = self._config["password"]
-        ipaddr = self._config["ipaddr"]
-        port = self._config.get("port", "22")
-        prompt = _normalize_prompt(self._config.get("shell_prompt"))
-        remote = f"{username}@{ipaddr}:{source_path}"
-        args = [
-            f"-P {port}",
-            "-o StrictHostKeyChecking=no",
-            "-o UserKnownHostsFile=/dev/null",
-            "-o ServerAliveInterval=60",
-            "-o ServerAliveCountMax=5",
-            remote,
-            local_path,
-        ]
-        session = LocalCmd(
-            f"{self.device_name}.scp",
-            "scp",
-            save_console_logs="",
-            args=args,
-            shell_prompt=prompt,
-        )
-        session.setwinsize(24, 80)
-        match_index = session.expect(
-            [" password:", r"\d+%", pexpect.TIMEOUT, pexpect.EOF],
-            timeout=20,
-        )
-        if match_index in (2, 3):
-            msg = f"Failed to perform SCP from {remote} to {local_path}"
-            raise SCPConnectionError(msg)
-        if match_index == 0:
-            session.sendline(password)
-        session.expect(pexpect.EOF, timeout=90)
-        if session.wait() != 0:
-            msg = f"Failed to SCP file from {remote} to {local_path}"
-            raise SCPConnectionError(msg)

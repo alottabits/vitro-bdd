@@ -131,7 +131,11 @@ class LinuxFileTransferImpl:
         _iface.delete_file(self._device._require_console(), filename)
 
     def scp_device_file_to_local(self, local_path: str, source_path: str) -> None:
-        # Note: self._device needs to implement scp_device_file_to_local for now,
-        # or we could move the SCP logic here.
-        # For this refactor, we will delegate to device's method.
-        self._device.scp_device_file_to_local(local_path, source_path)
+        from .._connect import copy_file_from_device
+        copy_file_from_device(
+            self._device._config,
+            self._device._cmdline_args,
+            local_path,
+            source_path,
+            name=self._device.device_name
+        )
