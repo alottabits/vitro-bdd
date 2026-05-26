@@ -21,7 +21,7 @@ import datetime
 from typing import Any, cast
 
 from robot.api.deco import keyword
-from robotframework_vitro.library import VitroLibrary  # type: ignore[import-untyped]
+from robotframework_vitro import get_device_manager
 from testoperations.firewall import reset_to_factory_default
 from testoperations.network_endpoint import wait_for_endpoint_ready
 from testprotocols.devices.client import LanClientDevice
@@ -40,8 +40,13 @@ ScenarioEndpoint = WanServerDevice | LanClientDevice
 
 
 def _get_listener():
-    """Lazy import — avoids circular load when the listener picks up the library."""
-    from robotframework_vitro.listener import get_listener  # type: ignore[import-untyped]
+    """Lazy import for ``get_listener`` per the robotframework-vitro README.
+
+    Robot's library loader can pull this module before the listener's
+    own module is fully initialised — resolving ``get_listener`` at
+    call time instead of import time keeps that path safe.
+    """
+    from robotframework_vitro import get_listener
 
     return get_listener()
 
@@ -90,11 +95,12 @@ class FirewallKeywords:
         """Discover the CPE and reset its firewall to factory-default state.
 
         Mirrors ``cpe_factory_default_state`` from the pytest-bdd suite.
-        ``VitroLibrary.Get Device Manager`` is the standard Robot
-        accessor; we call the typed lookup directly for parity with the
-        step-def code path.
+        Uses the module-level ``get_device_manager`` accessor exported
+        by ``robotframework_vitro`` so the keyword body stays a plain
+        Python call — no need to instantiate ``VitroLibrary`` just to
+        reach the DeviceManager.
         """
-        dm = VitroLibrary().get_device_manager()
+        dm = get_device_manager()
         cpe = dm.get_device_by_type(CpeDevice)
         self._ctx()["cpe"] = cpe
         reset_to_factory_default(cpe.firewall)
@@ -113,7 +119,7 @@ class FirewallKeywords:
 
             Discover Devices For Use Case    wan_server=WAN  wan_client=WAN  lan_server=LAN
         """
-        dm = VitroLibrary().get_device_manager()
+        dm = get_device_manager()
         ctx = self._ctx()
         pools: dict[str, dict[str, Any]] = {}
         assigned_names: set[str] = set()
