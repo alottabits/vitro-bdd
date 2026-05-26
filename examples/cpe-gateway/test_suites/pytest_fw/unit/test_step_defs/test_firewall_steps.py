@@ -19,7 +19,9 @@ from step_defs.firewall_steps import (
     cpe_denies_connection,
     cpe_factory_default_state,
     discover_devices_by_location,
+    get_cpe,
     get_device_by_role,
+    get_endpoint_by_role,
     role_http_gets_target,
     role_probes_cpe_wan_port,
     role_probes_cpe_wan_port_within,
@@ -56,6 +58,34 @@ class TestGetDeviceByRole:
 
         with pytest.raises(ValueError, match="wan_server"):
             get_device_by_role(ctx, "wan_server")
+
+
+class TestGetCpe:
+    def test_returns_bound_cpe(self):
+        cpe = _make_typed_device("cpe")
+        ctx = SimpleNamespace(cpe=cpe)
+
+        assert get_cpe(ctx) is cpe
+
+    def test_raises_when_cpe_unbound(self):
+        ctx = SimpleNamespace()
+
+        with pytest.raises(ValueError, match="cpe"):
+            get_cpe(ctx)
+
+
+class TestGetEndpointByRole:
+    def test_returns_bound_endpoint(self):
+        device = _make_typed_device("wandevice1")
+        ctx = SimpleNamespace(wan_server=device)
+
+        assert get_endpoint_by_role(ctx, "wan_server") is device
+
+    def test_raises_when_role_unbound(self):
+        ctx = SimpleNamespace()
+
+        with pytest.raises(ValueError, match="wan_server"):
+            get_endpoint_by_role(ctx, "wan_server")
 
 
 # ============================================================================

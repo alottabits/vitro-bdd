@@ -355,7 +355,10 @@ class RpiPrplosCpe(VitroDevice):
             return
         try:
             self._console.sendline("")  # the "Enter" to activate the console
-            self._console.expect(self._console._shell_prompt, timeout=15)
+            # ``_shell_prompt`` is set by concrete VitroPexpect subclasses
+            # (LocalCmd / AuthenticatedSsh / etc.) but not declared on the
+            # abstract base, so mypy can't see it.
+            self._console.expect(self._console._shell_prompt, timeout=15)  # type: ignore[attr-defined]
             self._console.execute_command("stty columns 400; export TERM=xterm")
             logger.info(
                 "%s: post-reboot console activated; shell prompt is ready",

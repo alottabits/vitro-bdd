@@ -18,7 +18,7 @@ live in ``testoperations.firewall``.
 from __future__ import annotations
 
 import datetime
-from typing import Any
+from typing import Any, cast
 
 from pytest_bdd import given, parsers, then, when
 from testoperations.firewall import reset_to_factory_default
@@ -34,14 +34,19 @@ _LOCATION_TO_PROTOCOL: dict[str, type] = {
     "LAN": LanClientDevice,
 }
 
+# Both WAN and LAN devices can act as scenario actors / targets. The
+# union narrows mypy access to the subset both archetypes share
+# (``network_probe``, ``http_client``, ``data_plane_endpoint``, etc.)
+# — exactly what step defs actually use.
+ScenarioEndpoint = WanServerDevice | LanClientDevice
+
 
 # ============================================================================
 # Helpers
 # ============================================================================
 
 
-def get_device_by_role(vt_context: Any, role: str) -> Any:
-    """Return the device bound to *role* in the role-table Background step."""
+def _require_role(vt_context: Any, role: str) -> Any:
     if not hasattr(vt_context, role):
         raise ValueError(
             f"Role {role!r} not bound to a device. "
@@ -49,6 +54,36 @@ def get_device_by_role(vt_context: Any, role: str) -> Any:
             f"{[a for a in dir(vt_context) if not a.startswith('_')]}"
         )
     return getattr(vt_context, role)
+
+
+def get_cpe(vt_context: Any) -> CpeDevice:
+    """Return the CPE bound to vt_context, typed as ``CpeDevice``.
+
+    The cast is what gives step defs real mypy coverage for
+    ``cpe.wan_endpoint.get_ipv4_addr()`` / ``cpe.firewall.add_port_mapping(...)``
+    style calls. Trusts that the factory-default Background step bound a
+    ``CpeDevice``-satisfying driver here.
+    """
+    return cast(CpeDevice, _require_role(vt_context, "cpe"))
+
+
+def get_endpoint_by_role(vt_context: Any, role: str) -> ScenarioEndpoint:
+    """Return the WAN- or LAN-side device bound to *role*, typed.
+
+    Returns ``WanServerDevice | LanClientDevice`` so mypy can verify the
+    capability calls step defs make through the handle (``network_probe``,
+    ``http_client``, ``data_plane_endpoint``, etc. — all present on both
+    archetypes). The cast trusts the role-table discovery step bound the
+    right protocol type for the given role.
+    """
+    return cast(ScenarioEndpoint, _require_role(vt_context, role))
+
+
+# Back-compat alias used by some unit tests / external code; new step
+# defs should call ``get_endpoint_by_role`` (typed) or ``get_cpe``.
+def get_device_by_role(vt_context: Any, role: str) -> Any:
+    """Untyped lookup retained for back-compat. Prefer the typed variants."""
+    return _require_role(vt_context, role)
 
 
 # ============================================================================
@@ -125,8 +160,8 @@ def discover_devices_by_location(
 
 def _probe_cpe_wan(role: str, port: int, vt_context: Any, timeout: int | None) -> None:
     """Common probe routine for the timeout-default and timeout-explicit variants."""
-    actor = get_device_by_role(vt_context, role)
-    wan_ip = vt_context.cpe.wan_endpoint.get_ipv4_addr()
+    actor = get_endpoint_by_role(vt_context, role)
+    wan_ip = get_cpe(vt_context).wan_endpoint.get_ipv4_addr()
     kwargs: dict[str, int] = {"timeout": timeout} if timeout is not None else {}
     reachable = actor.network_probe.tcp_can_connect(wan_ip, port, **kwargs)
     vt_context.last_probe_reachable = reachable
@@ -180,8 +215,8 @@ def role_http_gets_target(role: str, target_role: str, vt_context: Any) -> None:
     target's IP comes from the typed
     ``get_data_plane_ipv4_addr()`` device method.
     """
-    actor = get_device_by_role(vt_context, role)
-    target = get_device_by_role(vt_context, target_role)
+    actor = get_endpoint_by_role(vt_context, role)
+    target = get_endpoint_by_role(vt_context, target_role)
     target_ip = target.data_plane_endpoint.get_ipv4_addr()
     reachable = actor.http_client.curl(target_ip, protocol="http")
     vt_context.last_http_target = target_role

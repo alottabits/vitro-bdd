@@ -17,7 +17,7 @@ from __future__ import annotations
 import logging
 from argparse import Namespace
 
-from typing import ClassVar
+from typing import Any, ClassVar
 
 from vitro import hookimpl
 from vitro.devices.base_devices.vitro_device import VitroDevice
@@ -35,8 +35,18 @@ logger = logging.getLogger(__name__)
 
 
 class GenieacsAcsCliRoute:
-    """CLI/API transport route for GenieACS."""
-    pass
+    """CLI/API transport route for GenieACS.
+
+    Holds the route-scoped capability impls. Attributes typed ``Any`` so
+    both runtime impls and stub instances satisfy the slot; structural
+    isinstance against the device protocol is what verifies the shape
+    at registration time.
+    """
+
+    tr069_server: Any
+    packet_filter: Any
+    pcap: Any
+    file_transfer: Any
 
 
 class GenieacsAcs(VitroDevice):
@@ -56,9 +66,9 @@ class GenieacsAcs(VitroDevice):
         self.cli = GenieacsAcsCliRoute()
 
         # AcsDevice capability namespaces
-        self.cli.tr069_server  = GenieacsTr069Server(self)
+        self.cli.tr069_server = GenieacsTr069Server(self)
         self.cli.packet_filter = HostPacketFilter(self)
-        self.cli.pcap          = TcpdumpCapture(self)
+        self.cli.pcap = TcpdumpCapture(self)
         self.cli.file_transfer = ScpFileTransfer(self)
 
         # Default-route aliasing — single source of truth: default_route
@@ -79,7 +89,9 @@ class GenieacsAcs(VitroDevice):
         self._console = open_console(
             self._config, self._cmdline_args, name=self.device_name
         )
-        logger.info("%s booted (mgmt console open, NBI at %s)", self.device_name, self._acs_url)
+        logger.info(
+            "%s booted (mgmt console open, NBI at %s)", self.device_name, self._acs_url
+        )
 
     @hookimpl
     def vitro_device_configure(self, config, cmdline_args, device_manager) -> None:
