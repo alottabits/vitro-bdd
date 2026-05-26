@@ -29,6 +29,7 @@ from vitro.devices.base_devices.vitro_device import VitroDevice
 from vitro.libraries.vitro_pexpect import VitroPexpect
 
 from ._connect import close_console, open_console
+from .impls.endpoints import InventoryDataPlaneEndpoint
 from .impls.http_client import CurlHttpClientImpl
 from .impls.network_probe import NcNetworkProbeImpl
 
@@ -81,6 +82,7 @@ class WanServerCliRoute:
     nat: Any
     conntrack: Any
     network_probe: Any
+    data_plane_endpoint: Any
 
 
 class WanServer(VitroDevice):
@@ -119,6 +121,7 @@ class WanServer(VitroDevice):
         self.cli.nat = _NotImplementedStub("nat")
         self.cli.conntrack = _NotImplementedStub("conntrack")
         self.cli.network_probe = NcNetworkProbeImpl(self)
+        self.cli.data_plane_endpoint = InventoryDataPlaneEndpoint(self)
 
         # Default-route aliasing — single source of truth: default_route
         default = getattr(self, self.default_route)
@@ -139,20 +142,7 @@ class WanServer(VitroDevice):
         self.nat = default.nat
         self.conntrack = default.conntrack
         self.network_probe = default.network_probe
-
-    def get_data_plane_ipv4_addr(self) -> str:
-        """Return the IPv4 address a peer would use to reach this WAN host.
-
-        Reads the data-plane address from inventory metadata held inside
-        the driver — preferring ``ipv4_addr`` (rtr-wan data plane) over
-        ``ipaddr`` (which is typically the management bridge).
-        """
-        ip = self._config.get("ipv4_addr") or self._config.get("ipaddr")
-        if not ip:
-            raise RuntimeError(
-                f"{self.device_name}: no ipv4_addr or ipaddr in inventory entry"
-            )
-        return str(ip)
+        self.data_plane_endpoint = default.data_plane_endpoint
 
     @hookimpl
     def vitro_device_boot(self, config, cmdline_args, device_manager) -> None:
@@ -211,6 +201,7 @@ class LanClientCliRoute:
     arp_client: Any
     vlan_client: Any
     network_probe: Any
+    data_plane_endpoint: Any
 
 
 class LanClient(VitroDevice):
@@ -250,6 +241,7 @@ class LanClient(VitroDevice):
         self.cli.arp_client = _NotImplementedStub("arp_client")
         self.cli.vlan_client = _NotImplementedStub("vlan_client")
         self.cli.network_probe = NcNetworkProbeImpl(self)
+        self.cli.data_plane_endpoint = InventoryDataPlaneEndpoint(self)
 
         # Default-route aliasing — single source of truth: default_route
         default = getattr(self, self.default_route)
@@ -271,21 +263,7 @@ class LanClient(VitroDevice):
         self.arp_client = default.arp_client
         self.vlan_client = default.vlan_client
         self.network_probe = default.network_probe
-
-    def get_data_plane_ipv4_addr(self) -> str:
-        """Return the IPv4 address a peer would use to reach this LAN client.
-
-        For the cpe-gateway LAN client the data plane is the bridge-side
-        DHCP-assigned address; if inventory doesn't pre-declare it,
-        ``ipaddr`` (the management address) is used as a fallback so the
-        method always has something concrete to return.
-        """
-        ip = self._config.get("ipv4_addr") or self._config.get("ipaddr")
-        if not ip:
-            raise RuntimeError(
-                f"{self.device_name}: no ipv4_addr or ipaddr in inventory entry"
-            )
-        return str(ip)
+        self.data_plane_endpoint = default.data_plane_endpoint
 
     @hookimpl
     def vitro_device_boot(self, config, cmdline_args, device_manager) -> None:

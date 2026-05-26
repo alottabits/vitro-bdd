@@ -43,6 +43,7 @@ from vitro.libraries.vitro_pexpect import VitroPexpect
 
 from ._connect import close_console, open_console
 from .impls.cpe_tr069 import IcwmpdTr069Client
+from .impls.endpoints import IpInterfaceEndpoint
 from .impls.linux_net import LinuxIpInterfaceImpl
 from .impls.network_probe import NcNetworkProbeImpl
 from .impls.uci import UciFirewall, UciFirewallZones
@@ -100,6 +101,8 @@ class RpiPrplosCpeCliRoute:
     tr069_client: Any
     ip_interface: Any
     network_probe: Any
+    wan_endpoint: Any
+    lan_endpoint: Any
     device_management: Any
     device_lifecycle: Any
     hw_console: Any
@@ -136,6 +139,10 @@ class RpiPrplosCpe(VitroDevice):
         self.cli.tr069_client = IcwmpdTr069Client(self)
         self.cli.ip_interface = LinuxIpInterfaceImpl(self)
         self.cli.network_probe = NcNetworkProbeImpl(self)
+        # NetworkEndpoints are backed by live IpInterface lookups so a
+        # WAN address learned via DHCP after boot is always current.
+        self.cli.wan_endpoint = IpInterfaceEndpoint(self, self._wan_iface)
+        self.cli.lan_endpoint = IpInterfaceEndpoint(self, self._lan_iface)
 
         # Root aliases
         self.firewall = self.cli.firewall
@@ -178,16 +185,8 @@ class RpiPrplosCpe(VitroDevice):
         self.conntrack = default.conntrack
         self.ntp_client = default.ntp_client
         self.network_probe = default.network_probe
-
-    def get_wan_ipv4_addr(self) -> str:
-        """Return the current IPv4 bound to the CPE's WAN-side interface.
-
-        Resolves the WAN interface name from the driver's own inventory
-        config (``wan_iface``, default ``eth1``) and asks the IpInterface
-        capability for the live address. Tests use this instead of
-        reading the WAN interface name from device config.
-        """
-        return self.cli.ip_interface.get_interface_ipv4addr(self._wan_iface)
+        self.wan_endpoint = default.wan_endpoint
+        self.lan_endpoint = default.lan_endpoint
 
     # ------------------------------------------------------------------
     # Lifecycle hooks

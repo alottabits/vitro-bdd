@@ -123,17 +123,40 @@ def discover_devices_by_location(
 # about.
 
 
+def _probe_cpe_wan(role: str, port: int, vt_context: Any, timeout: int | None) -> None:
+    """Common probe routine for the timeout-default and timeout-explicit variants."""
+    actor = get_device_by_role(vt_context, role)
+    wan_ip = vt_context.cpe.wan_endpoint.get_ipv4_addr()
+    kwargs: dict[str, int] = {"timeout": timeout} if timeout is not None else {}
+    reachable = actor.network_probe.tcp_can_connect(wan_ip, port, **kwargs)
+    vt_context.last_probe_reachable = reachable
+    vt_context.last_probe_target = ("cpe_wan", wan_ip, port)
+
+
 @when(parsers.parse("the {role} probes the CPE's WAN IP on port {port:d}"))
 def role_probes_cpe_wan_port(role: str, port: int, vt_context: Any) -> None:
     """*role* runs a TCP connect probe against the CPE's WAN IP:port.
 
-    Stores ``vt_context.last_probe_reachable`` (bool) for the Then step.
+    Uses the ``NetworkProbe`` capability's default timeout. Stores
+    ``vt_context.last_probe_reachable`` (bool) for the Then step.
     """
-    actor = get_device_by_role(vt_context, role)
-    wan_ip = vt_context.cpe.get_wan_ipv4_addr()
-    reachable = actor.network_probe.tcp_can_connect(wan_ip, port)
-    vt_context.last_probe_reachable = reachable
-    vt_context.last_probe_target = ("cpe_wan", wan_ip, port)
+    _probe_cpe_wan(role, port, vt_context, timeout=None)
+
+
+@when(
+    parsers.parse(
+        "the {role} probes the CPE's WAN IP on port {port:d} within {timeout:d} seconds"
+    )
+)
+def role_probes_cpe_wan_port_within(
+    role: str, port: int, timeout: int, vt_context: Any
+) -> None:
+    """*role* runs a TCP connect probe with an explicit timeout.
+
+    Required when the WAN path is intentionally impaired (e.g. via
+    ``NetemController``) or when a UC asserts a recovery SLO.
+    """
+    _probe_cpe_wan(role, port, vt_context, timeout=timeout)
 
 
 @then("the CPE denies the connection")
@@ -159,7 +182,7 @@ def role_http_gets_target(role: str, target_role: str, vt_context: Any) -> None:
     """
     actor = get_device_by_role(vt_context, role)
     target = get_device_by_role(vt_context, target_role)
-    target_ip = target.get_data_plane_ipv4_addr()
+    target_ip = target.data_plane_endpoint.get_ipv4_addr()
     reachable = actor.http_client.curl(target_ip, protocol="http")
     vt_context.last_http_target = target_role
     vt_context.last_http_reachable = reachable

@@ -22,6 +22,7 @@ from step_defs.firewall_steps import (
     get_device_by_role,
     role_http_gets_target,
     role_probes_cpe_wan_port,
+    role_probes_cpe_wan_port_within,
     target_is_reachable,
 )
 
@@ -191,7 +192,7 @@ class TestRoleProbesCpeWanPort:
         actor = MagicMock()
         actor.network_probe.tcp_can_connect.return_value = probe_result
         cpe = MagicMock()
-        cpe.get_wan_ipv4_addr.return_value = "10.1.1.22"
+        cpe.wan_endpoint.get_ipv4_addr.return_value = "10.1.1.22"
         ctx = SimpleNamespace(wan_client=actor, cpe=cpe)
         return ctx, actor, cpe
 
@@ -200,7 +201,7 @@ class TestRoleProbesCpeWanPort:
 
         role_probes_cpe_wan_port("wan_client", 80, ctx)
 
-        cpe.get_wan_ipv4_addr.assert_called_once_with()
+        cpe.wan_endpoint.get_ipv4_addr.assert_called_once_with()
         actor.network_probe.tcp_can_connect.assert_called_once_with("10.1.1.22", 80)
         assert ctx.last_probe_reachable is True
         assert ctx.last_probe_target == ("cpe_wan", "10.1.1.22", 80)
@@ -209,6 +210,34 @@ class TestRoleProbesCpeWanPort:
         ctx, _, _ = self._ctx(False)
 
         role_probes_cpe_wan_port("wan_client", 80, ctx)
+
+        assert ctx.last_probe_reachable is False
+
+    def test_default_variant_does_not_pass_timeout_kwarg(self):
+        """Default step should call tcp_can_connect without a timeout, so the
+        capability's own default applies."""
+        ctx, actor, _ = self._ctx(True)
+
+        role_probes_cpe_wan_port("wan_client", 80, ctx)
+
+        _, kwargs = actor.network_probe.tcp_can_connect.call_args
+        assert "timeout" not in kwargs
+
+    def test_within_variant_passes_timeout_kwarg(self):
+        ctx, actor, _ = self._ctx(True)
+
+        role_probes_cpe_wan_port_within("wan_client", 80, 15, ctx)
+
+        actor.network_probe.tcp_can_connect.assert_called_once_with(
+            "10.1.1.22", 80, timeout=15
+        )
+        assert ctx.last_probe_reachable is True
+        assert ctx.last_probe_target == ("cpe_wan", "10.1.1.22", 80)
+
+    def test_within_variant_records_unreachable(self):
+        ctx, _, _ = self._ctx(False)
+
+        role_probes_cpe_wan_port_within("wan_client", 80, 1, ctx)
 
         assert ctx.last_probe_reachable is False
 
@@ -253,7 +282,7 @@ class TestRoleHttpGetsTarget:
         actor = MagicMock()
         actor.http_client.curl.return_value = reachable
         target = MagicMock()
-        target.get_data_plane_ipv4_addr.return_value = target_ipv4
+        target.data_plane_endpoint.get_ipv4_addr.return_value = target_ipv4
         target.device_name = "wandevice1"
         ctx = SimpleNamespace(lan_host=actor, wan_server=target)
         return actor, ctx
