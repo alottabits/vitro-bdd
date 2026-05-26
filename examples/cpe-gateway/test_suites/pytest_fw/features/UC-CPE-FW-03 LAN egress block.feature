@@ -10,14 +10,14 @@ Feature: UC-CPE-FW-03 LAN egress block
       | role         | network_location |
       | wan_blocked  | WAN              |
       | wan_other    | WAN              |
-      | lan_client     | LAN              |
-    And the wan_blocked runs an HTTP service on port 80
-    And the wan_other runs an HTTP service on port 80
-    And the lan_client can reach the wan_blocked and the wan_other
+      | lan_client   | LAN              |
 
   Scenario: UC-CPE-FW-03-Main: egress block is enforced; control destination unaffected
     When the admin adds an egress deny rule for the lan_client to the wan_blocked
-    Then the lan_client cannot reach the wan_blocked
-    And the lan_client can still reach the wan_other
-    When the admin removes the egress deny rule
-    Then the lan_client can reach the wan_blocked again
+    And the lan_client issues an HTTP GET to the wan_blocked
+    Then the wan_blocked is not reachable
+    When the lan_client issues an HTTP GET to the wan_other
+    Then the wan_other is reachable
+    When the admin removes the egress deny rule for the lan_client to the wan_blocked
+    And the lan_client issues an HTTP GET to the wan_blocked
+    Then the wan_blocked is reachable

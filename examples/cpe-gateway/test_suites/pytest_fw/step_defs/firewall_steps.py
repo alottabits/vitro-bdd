@@ -25,7 +25,7 @@ from testoperations.firewall import reset_to_factory_default
 from testprotocols.devices.client import LanClientDevice
 from testprotocols.devices.cpe import CpeDevice
 from testprotocols.devices.wan import WanServerDevice
-from testprotocols.models.firewall import PortMapping
+from testprotocols.models.firewall import FirewallRule, PortMapping
 
 # Map the role-table ``network_location`` label onto the device-shape
 # protocol that drivers in that segment satisfy. Keeps the Gherkin
@@ -348,3 +348,78 @@ def role_http_gets_target_via_cpe_wan(
     reachable = actor.http_client.curl(wan_ip, protocol="http", port=port)
     vt_context.last_http_target = target_role
     vt_context.last_http_reachable = reachable
+
+
+# ============================================================================
+# Egress-deny rule steps (UC-CPE-FW-03)
+# ============================================================================
+#
+# The rule lives on the CPE's PacketFilter ``lan-wan`` chain (UCI src='lan',
+# dest='wan'); it drops traffic from ``<role>``'s data-plane IP to
+# ``<target_role>``'s data-plane IP. Rule name is deterministic
+# (``deny_<role>_to_<target_role>``) so the explicit remove step and the
+# yield-teardown can both find it.
+
+
+def _egress_deny_rule_name(role: str, target_role: str) -> str:
+    return f"deny_{role}_to_{target_role}"
+
+
+@when(
+    parsers.parse(
+        "the admin adds an egress deny rule for the {role} to the {target_role}"
+    )
+)
+def admin_adds_egress_deny_rule(role: str, target_role: str, vt_context: Any):
+    """Adds a LAN→WAN drop rule on the CPE's PacketFilter and removes it on teardown.
+
+    Source and destination CIDRs are resolved from each device's
+    ``data_plane_endpoint`` so the rule matches the actual flow, not a
+    hardcoded address. Idempotent teardown via ``list_rules`` — if the
+    scenario removed the rule explicitly, the teardown no-ops; real
+    failures (SSH lost, UCI commit failed) propagate.
+    """
+    cpe = get_cpe(vt_context)
+    actor = get_endpoint_by_role(vt_context, role)
+    target = get_endpoint_by_role(vt_context, target_role)
+
+    src_ip = actor.data_plane_endpoint.get_ipv4_addr()
+    dst_ip = target.data_plane_endpoint.get_ipv4_addr()
+    rule_name = _egress_deny_rule_name(role, target_role)
+    chain = "lan-wan"
+
+    rule = FirewallRule(
+        name=rule_name,
+        action="deny",
+        protocol="any",
+        src_cidr=f"{src_ip}/32",
+        dst_cidr=f"{dst_ip}/32",
+        dst_port="any",
+    )
+    cpe.firewall.add_rule(chain, rule)
+
+    captured_cpe = cpe
+    captured_chain = chain
+    captured_name = rule_name
+
+    yield
+
+    still_present = any(
+        r.name == captured_name
+        for r in captured_cpe.firewall.list_rules(captured_chain)
+    )
+    if still_present:
+        captured_cpe.firewall.remove_rule(captured_chain, captured_name)
+
+
+@when(
+    parsers.parse(
+        "the admin removes the egress deny rule for the {role} to the {target_role}"
+    )
+)
+def admin_removes_egress_deny_rule(
+    role: str, target_role: str, vt_context: Any
+) -> None:
+    """Removes the egress-deny rule named ``deny_<role>_to_<target_role>``."""
+    cpe = get_cpe(vt_context)
+    cpe.firewall.remove_rule("lan-wan", _egress_deny_rule_name(role, target_role))

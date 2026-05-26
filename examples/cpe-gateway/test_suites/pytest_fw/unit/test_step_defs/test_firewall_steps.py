@@ -16,6 +16,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from step_defs.firewall_steps import (
+    admin_adds_egress_deny_rule,
+    admin_removes_egress_deny_rule,
     cpe_denies_connection,
     cpe_factory_default_state,
     discover_devices_by_location,
@@ -31,7 +33,7 @@ from step_defs.firewall_steps import (
     target_is_not_reachable,
     target_is_reachable,
 )
-from testprotocols.models.firewall import PortMapping
+from testprotocols.models.firewall import FirewallRule, PortMapping
 
 
 # ============================================================================
@@ -592,3 +594,138 @@ class TestRoleHttpGetsTargetViaCpeWan:
 
         with pytest.raises(ValueError, match="lan_server"):
             role_http_gets_target_via_cpe_wan("wan_client", "lan_server", 80, ctx)
+
+
+# ============================================================================
+# admin_adds_egress_deny_rule
+# ============================================================================
+
+
+def _ctx_with_egress_deny_actors(
+    src_ipv4: str = "192.168.10.234",
+    dst_ipv4: str = "172.25.1.2",
+) -> tuple[Any, Any]:
+    cpe = MagicMock()
+    actor = MagicMock()
+    actor.data_plane_endpoint.get_ipv4_addr.return_value = src_ipv4
+    target = MagicMock()
+    target.data_plane_endpoint.get_ipv4_addr.return_value = dst_ipv4
+    ctx = SimpleNamespace(cpe=cpe, lan_client=actor, wan_blocked=target)
+    return cpe, ctx
+
+
+class TestAdminAddsEgressDenyRule:
+    def test_adds_rule_with_resolved_src_and_dst_cidrs(self):
+        cpe, ctx = _ctx_with_egress_deny_actors("192.168.10.234", "172.25.1.2")
+
+        gen = admin_adds_egress_deny_rule("lan_client", "wan_blocked", ctx)
+        next(gen)
+
+        chain, rule = cpe.firewall.add_rule.call_args.args
+        assert chain == "lan-wan"
+        assert isinstance(rule, FirewallRule)
+        assert rule.name == "deny_lan_client_to_wan_blocked"
+        assert rule.action == "deny"
+        assert rule.src_cidr == "192.168.10.234/32"
+        assert rule.dst_cidr == "172.25.1.2/32"
+        assert rule.protocol == "any"
+
+    def test_teardown_removes_rule_when_still_present(self):
+        cpe, ctx = _ctx_with_egress_deny_actors()
+        cpe.firewall.list_rules.return_value = [
+            FirewallRule(
+                name="deny_lan_client_to_wan_blocked",
+                action="deny",
+                protocol="any",
+                src_cidr="192.168.10.234/32",
+                dst_cidr="172.25.1.2/32",
+                dst_port="any",
+            )
+        ]
+
+        gen = admin_adds_egress_deny_rule("lan_client", "wan_blocked", ctx)
+        next(gen)
+        cpe.firewall.remove_rule.reset_mock()
+
+        with pytest.raises(StopIteration):
+            next(gen)
+
+        cpe.firewall.remove_rule.assert_called_once_with(
+            "lan-wan", "deny_lan_client_to_wan_blocked"
+        )
+
+    def test_teardown_skips_remove_when_already_removed(self):
+        cpe, ctx = _ctx_with_egress_deny_actors()
+        cpe.firewall.list_rules.return_value = []  # already removed
+
+        gen = admin_adds_egress_deny_rule("lan_client", "wan_blocked", ctx)
+        next(gen)
+        cpe.firewall.remove_rule.reset_mock()
+
+        with pytest.raises(StopIteration):
+            next(gen)
+
+        cpe.firewall.remove_rule.assert_not_called()
+
+    def test_teardown_propagates_real_remove_failures(self):
+        cpe, ctx = _ctx_with_egress_deny_actors()
+        cpe.firewall.list_rules.return_value = [
+            FirewallRule(
+                name="deny_lan_client_to_wan_blocked",
+                action="deny",
+                protocol="any",
+                src_cidr="192.168.10.234/32",
+                dst_cidr="172.25.1.2/32",
+                dst_port="any",
+            )
+        ]
+        cpe.firewall.remove_rule.side_effect = RuntimeError("ssh connection lost")
+
+        gen = admin_adds_egress_deny_rule("lan_client", "wan_blocked", ctx)
+        next(gen)
+
+        with pytest.raises(RuntimeError, match="ssh connection lost"):
+            next(gen)
+
+    def test_teardown_propagates_list_failures(self):
+        cpe, ctx = _ctx_with_egress_deny_actors()
+        cpe.firewall.list_rules.side_effect = RuntimeError("ssh connection lost")
+
+        gen = admin_adds_egress_deny_rule("lan_client", "wan_blocked", ctx)
+        next(gen)
+
+        with pytest.raises(RuntimeError, match="ssh connection lost"):
+            next(gen)
+
+    def test_propagates_add_rule_failure(self):
+        cpe, ctx = _ctx_with_egress_deny_actors()
+        cpe.firewall.add_rule.side_effect = RuntimeError("uci commit failed")
+
+        gen = admin_adds_egress_deny_rule("lan_client", "wan_blocked", ctx)
+        with pytest.raises(RuntimeError, match="uci commit failed"):
+            next(gen)
+
+
+# ============================================================================
+# admin_removes_egress_deny_rule
+# ============================================================================
+
+
+class TestAdminRemovesEgressDenyRule:
+    def test_removes_rule_by_deterministic_name(self):
+        cpe = MagicMock()
+        ctx = SimpleNamespace(cpe=cpe)
+
+        admin_removes_egress_deny_rule("lan_client", "wan_blocked", ctx)
+
+        cpe.firewall.remove_rule.assert_called_once_with(
+            "lan-wan", "deny_lan_client_to_wan_blocked"
+        )
+
+    def test_propagates_remove_failure(self):
+        cpe = MagicMock()
+        cpe.firewall.remove_rule.side_effect = RuntimeError("no such rule")
+        ctx = SimpleNamespace(cpe=cpe)
+
+        with pytest.raises(RuntimeError, match="no such rule"):
+            admin_removes_egress_deny_rule("lan_client", "wan_blocked", ctx)
