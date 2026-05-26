@@ -308,10 +308,14 @@ def operator_adds_port_forward(
 
     yield
 
-    try:
+    # Idempotent teardown WITHOUT swallowing real errors: check first,
+    # remove only if still present. If the scenario removed it explicitly,
+    # we skip; if SSH dropped or UCI commit fails, the exception bubbles up.
+    still_present = any(
+        m.name == captured_name for m in captured_cpe.firewall.list_port_mappings()
+    )
+    if still_present:
         captured_cpe.firewall.remove_port_mapping(captured_name)
-    except Exception:  # noqa: BLE001
-        pass  # idempotent — scenario may have removed it already
 
 
 @when(parsers.parse('the operator removes the port forward "{name}"'))

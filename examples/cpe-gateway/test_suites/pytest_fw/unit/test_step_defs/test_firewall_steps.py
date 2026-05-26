@@ -432,8 +432,18 @@ class TestOperatorAddsPortForward:
         assert mapping.internal_host == "192.168.1.10"
         assert mapping.internal_port == 80
 
-    def test_teardown_removes_port_mapping(self):
+    def test_teardown_removes_port_mapping_when_still_present(self):
         ctx, cpe, _ = _ctx_with_cpe_and_target()
+        # Simulate: scenario didn't explicitly remove → mapping still listed
+        cpe.firewall.list_port_mappings.return_value = [
+            PortMapping(
+                name="lan_http",
+                external_port=80,
+                protocol="tcp",
+                internal_host="192.168.1.10",
+                internal_port=80,
+            )
+        ]
 
         gen = operator_adds_port_forward("lan_http", 80, "lan_server", 80, ctx)
         next(gen)
@@ -444,14 +454,58 @@ class TestOperatorAddsPortForward:
 
         cpe.firewall.remove_port_mapping.assert_called_once_with("lan_http")
 
-    def test_teardown_swallows_already_removed(self):
+    def test_teardown_skips_remove_when_already_removed(self):
+        """Idempotent: if the scenario removed it explicitly, the teardown
+        sees an empty list and never calls remove_port_mapping."""
         ctx, cpe, _ = _ctx_with_cpe_and_target()
+        cpe.firewall.list_port_mappings.return_value = []  # explicitly removed
+
         gen = operator_adds_port_forward("lan_http", 80, "lan_server", 80, ctx)
         next(gen)
-        cpe.firewall.remove_port_mapping.side_effect = RuntimeError("no such mapping")
+        cpe.firewall.remove_port_mapping.reset_mock()
 
         with pytest.raises(StopIteration):
-            next(gen)  # idempotent — no exception propagates
+            next(gen)
+
+        cpe.firewall.remove_port_mapping.assert_not_called()
+
+    def test_teardown_propagates_real_remove_failures(self):
+        """If the mapping IS still present (so remove should run) and the
+        remove raises (e.g. SSH dropped, UCI commit failed), the exception
+        bubbles up — we don't silently mask infrastructure errors."""
+        ctx, cpe, _ = _ctx_with_cpe_and_target()
+        cpe.firewall.list_port_mappings.return_value = [
+            PortMapping(
+                name="lan_http",
+                external_port=80,
+                protocol="tcp",
+                internal_host="192.168.1.10",
+                internal_port=80,
+            )
+        ]
+        cpe.firewall.remove_port_mapping.side_effect = RuntimeError(
+            "ssh connection lost"
+        )
+
+        gen = operator_adds_port_forward("lan_http", 80, "lan_server", 80, ctx)
+        next(gen)
+
+        with pytest.raises(RuntimeError, match="ssh connection lost"):
+            next(gen)
+
+    def test_teardown_propagates_list_failures(self):
+        """If even the existence check fails (SSH dropped during teardown),
+        the exception propagates — not silently swallowed."""
+        ctx, cpe, _ = _ctx_with_cpe_and_target()
+        cpe.firewall.list_port_mappings.side_effect = RuntimeError(
+            "ssh connection lost"
+        )
+
+        gen = operator_adds_port_forward("lan_http", 80, "lan_server", 80, ctx)
+        next(gen)
+
+        with pytest.raises(RuntimeError, match="ssh connection lost"):
+            next(gen)
 
     def test_propagates_add_failure(self):
         ctx, cpe, _ = _ctx_with_cpe_and_target()
