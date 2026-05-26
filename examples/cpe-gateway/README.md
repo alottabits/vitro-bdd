@@ -7,6 +7,12 @@ provisioned at boot via TR-069 against a containerized ACS — the same path a
 real deployment uses. BDD scenarios cover the firewall default-deny posture,
 port-forward add/remove, LAN egress block, and persistence across reboot.
 
+The example ships **both a pytest-bdd suite and a Robot Framework suite**
+covering the same five scenarios — the architecture's framework-portability
+promise demonstrated end-to-end. Pick whichever runner fits your team's
+existing pipeline; the underlying capability protocols, drivers,
+testoperations, and testbed are reused unchanged.
+
 ## Quick Start
 
 ```bash
@@ -16,12 +22,14 @@ source .venv-3.12/bin/activate
 
 # 2. Install vitro + pytest-vitro (from PyPI), the test-side packages
 #    (local editable from the testprotocols monorepo), the CPE plugin,
-#    and pytest-bdd.
+#    pytest-bdd, plus Robot Framework and the vitro Robot bridge if you
+#    want to run the Robot suite (the latter isn't on PyPI yet).
 uv pip install vitro pytest-vitro
 uv pip install -e /path/to/testprotocols/packages/testprotocols
 uv pip install -e /path/to/testprotocols/packages/testoperations
 uv pip install -e vitro_plugins/cpe/
 uv pip install "pytest-bdd>=8.1" pytest pexpect requests
+uv pip install robotframework -e /path/to/robotframework-vitro/  # optional
 
 # 3. Connect the RPi
 #    - USB serial cable to /dev/ttyUSB0 (115200 8N1)
@@ -66,15 +74,21 @@ For the canonical model behind these five layers, see the project-level
 
 ## Use Cases
 
-| Use Case | Feature File | Scenarios |
-|----------|-------------|-----------|
-| UC-CPE-FW-01 Default WAN-LAN deny posture | `UC-CPE-FW-01 Default WAN-LAN deny posture.feature` | 1 (Main) |
-| UC-CPE-FW-02 Inbound port forward | `UC-CPE-FW-02 Inbound port forward.feature` | 2 (Main + 1.a wrong-port extension) |
-| UC-CPE-FW-03 LAN egress block | `UC-CPE-FW-03 LAN egress block.feature` | 1 (Main) |
-| UC-CPE-FW-05 Firewall persistence across reboot | `UC-CPE-FW-05 Firewall persistence across reboot.feature` | 1 (Main) |
+Each use case is implemented in both `pytest_fw/features/` and
+`robot_fw/tests/`. The pytest-bdd `.feature` files use Gherkin; the Robot
+`.robot` files use Robot syntax. Both delegate to the same protocol-typed
+device handles.
 
-All 5 scenarios run in ~95s wall-clock. UC-CPE-FW-05 dominates the budget
-(~70s) because of the CPE reboot + ACS re-registration wait.
+| Use Case | pytest-bdd feature | Robot test | Scenarios |
+|----------|--------------------|------------|-----------|
+| UC-CPE-FW-01 Default WAN-LAN deny posture | `UC-CPE-FW-01 Default WAN-LAN deny posture.feature` | `UC-CPE-FW-01_Default_WAN-LAN_deny_posture.robot` | 1 (Main) |
+| UC-CPE-FW-02 Inbound port forward | `UC-CPE-FW-02 Inbound port forward.feature` | `UC-CPE-FW-02_Inbound_port_forward.robot` | 2 (Main + 1.a wrong-port extension) |
+| UC-CPE-FW-03 LAN egress block | `UC-CPE-FW-03 LAN egress block.feature` | `UC-CPE-FW-03_LAN_egress_block.robot` | 1 (Main) |
+| UC-CPE-FW-05 Firewall persistence across reboot | `UC-CPE-FW-05 Firewall persistence across reboot.feature` | `UC-CPE-FW-05_Firewall_persistence_across_reboot.robot` | 1 (Main) |
+
+All 5 scenarios run in ~95s wall-clock under either framework. UC-CPE-FW-05
+dominates the budget (~70s) because of the CPE reboot + ACS re-registration
+wait.
 
 ## Testbed
 
@@ -193,11 +207,13 @@ re-acquisition.
 
 ## Running Tests
 
+### pytest-bdd
+
 ```bash
 # Unit tests only (no testbed required, ~3s)
 pytest test_suites/pytest_fw/unit -v
 
-# All BDD scenarios live against the running testbed (~90s)
+# All BDD scenarios live against the running testbed (~95s)
 pytest test_suites/pytest_fw/ \
     --board-name cpe-gateway \
     --inventory-config vitro_config/inventory.json \
@@ -211,7 +227,8 @@ pytest test_suites/pytest_fw/ \
     -k "UCCPEFW02Main"
 
 # Skip the boot reboot when iterating on scenarios (testbed must already
-# be in a clean post-boot state)
+# be in a clean post-boot state; not valid for UC-FW-05 which needs the
+# ACS reference cached during vitro_device_boot)
 pytest test_suites/pytest_fw/ \
     --board-name cpe-gateway \
     --inventory-config vitro_config/inventory.json \
@@ -222,6 +239,48 @@ pytest test_suites/pytest_fw/ \
 Unit tests live under `test_suites/pytest_fw/unit/`. The
 `test_step_defs/` subdirectory has unit tests for the BDD step defs;
 the rest cover plugin drivers and capability impls.
+
+### Robot Framework
+
+```bash
+# Keyword unit tests (no testbed required, ~0.2s)
+pytest test_suites/robot_fw/utest/ -v
+
+# All Robot scenarios live against the testbed via the vitrorobot wrapper
+vitrorobot \
+    --board-name cpe-gateway \
+    --inventory-config vitro_config/inventory.json \
+    --env-config vitro_config/environment.json \
+    --outputdir /tmp/robot-cpe \
+    test_suites/robot_fw/tests/
+
+# A single Robot test case by name (Robot accepts spaces and dashes here)
+vitrorobot \
+    --board-name cpe-gateway \
+    --inventory-config vitro_config/inventory.json \
+    --env-config vitro_config/environment.json \
+    --outputdir /tmp/robot-cpe \
+    -t "UC-CPE-FW-02-Main: *" \
+    test_suites/robot_fw/tests/UC-CPE-FW-02_Inbound_port_forward.robot
+
+# Skip the boot reboot when iterating (same UC-FW-05 caveat as pytest-bdd)
+vitrorobot \
+    --board-name cpe-gateway \
+    --inventory-config vitro_config/inventory.json \
+    --env-config vitro_config/environment.json \
+    --skip-boot \
+    test_suites/robot_fw/tests/
+```
+
+`vitrorobot` is a thin wrapper around `robot` that wires the
+`VitroListener` plus the same `--board-name` / `--inventory-config` /
+`--env-config` arguments pytest-vitro uses. Any extra arguments are
+forwarded to `robot` (e.g. `--outputdir`, `--include`, `--exclude`,
+`--variable`).
+
+Robot keyword unit tests live under `test_suites/robot_fw/utest/test_keywords/`
+and are pure pytest — they load the keyword library via
+`firewall_keywords_loader.py` so they don't go through Robot's runner.
 
 ## Troubleshooting
 
