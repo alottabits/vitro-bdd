@@ -14,12 +14,12 @@ port-forward add/remove, LAN egress block, and persistence across reboot.
 uv venv --python 3.12 --seed .venv-3.12
 source .venv-3.12/bin/activate
 
-# 2. Install vitro core (from PyPI), the test-side packages (local
-#    editable), the CPE plugin, and pytest-bdd.
-uv pip install vitro
+# 2. Install vitro + pytest-vitro (from PyPI), the test-side packages
+#    (local editable from the testprotocols monorepo), the CPE plugin,
+#    and pytest-bdd.
+uv pip install vitro pytest-vitro
 uv pip install -e /path/to/testprotocols/packages/testprotocols
 uv pip install -e /path/to/testprotocols/packages/testoperations
-uv pip install pytest-vitro
 uv pip install -e vitro_plugins/cpe/
 uv pip install "pytest-bdd>=8.1" pytest pexpect requests
 
@@ -61,6 +61,9 @@ on the device handles (`cpe.firewall.add_port_mapping(...)`,
 etc.). Vendor-specific concerns (UCI zone naming, prplOS console quirks) live
 inside the driver impls in `vitro_plugins/cpe/cpe_plugin/devices/impls/`.
 
+For the canonical model behind these five layers, see the project-level
+[architecture overview](../../docs/architecture/architecture-overview.md).
+
 ## Use Cases
 
 | Use Case | Feature File | Scenarios |
@@ -70,7 +73,7 @@ inside the driver impls in `vitro_plugins/cpe/cpe_plugin/devices/impls/`.
 | UC-CPE-FW-03 LAN egress block | `UC-CPE-FW-03 LAN egress block.feature` | 1 (Main) |
 | UC-CPE-FW-05 Firewall persistence across reboot | `UC-CPE-FW-05 Firewall persistence across reboot.feature` | 1 (Main) |
 
-All 5 scenarios run in ~90s wall-clock. UC-CPE-FW-05 dominates the budget
+All 5 scenarios run in ~95s wall-clock. UC-CPE-FW-05 dominates the budget
 (~70s) because of the CPE reboot + ACS re-registration wait.
 
 ## Testbed
@@ -92,7 +95,7 @@ device under test; everything else is containerized via Raikou OVS.
 | `lan` | `test-components/lan:v1.2.0` | LAN-side test endpoint; DHCP client | `lan-cpe` (DHCP from CPE; observed at `192.168.10.234`) |
 | `dhcp` | `test-components/dhcp:v1.2.0` | DHCP server for the rtr-wan side | `rtr-wan` (172.25.1.20) |
 | `acs` | `test-components/acs:v1.2.0` | GenieACS — TR-069 ACS for CPE provisioning + reboot verification | `rtr-wan` (172.25.1.40) + `mgmt` (192.168.55.11) |
-| `mongo` | `mongo:4.4` | ACS state store | `mgmt` only |
+| `mongo` | `mongo:4.4` | Internal ACS state store; not exposed on `mgmt` | (ACS-internal) |
 | `log-collector` | `fluent/fluent-bit:3.2` | Tails all container logs into `raikou/logs/cpe-testbed.log` | n/a |
 
 **Bridges:**
@@ -106,6 +109,10 @@ The CPE's WAN interface (`eth1`) gets its IP from the router via DHCP — the
 exact address varies (observed range `10.1.1.20–.30`); tests resolve it
 dynamically via `cpe.wan_endpoint.get_ipv4_addr()`.
 
+Container image tags and SHA digests are pinned in
+[`docs/image-versions.md`](docs/image-versions.md) — check there before
+bumping any image or when diagnosing a "wrong digest got pulled" issue.
+
 ## Plugin
 
 Lives in `vitro_plugins/cpe/cpe_plugin/`, distributed via the `vitro`
@@ -113,10 +120,14 @@ entry-point group.
 
 | Driver | Class | Device archetype | Notable capability impls |
 |--------|-------|------------------|--------------------------|
-| `rpi_prplos_cpe.py` | `RpiPrplosCpe` | `CpeDevice` | `UciFirewall`, `LinuxIpInterfaceImpl`, `IcwmpdTr069Client`, `AcsRebootDeviceLifecycle`, `NcNetworkProbeImpl`, `IpInterfaceEndpoint` (wan_endpoint + lan_endpoint) |
+| `rpi_prplos_cpe.py` | `RpiPrplosCpe` | `CpeDevice` | `UciFirewall`, `UciFirewallZones`, `LinuxIpInterfaceImpl`, `IcwmpdTr069Client`, `AcsRebootDeviceLifecycle`, `NcNetworkProbeImpl`, `IpInterfaceEndpoint` (wan_endpoint + lan_endpoint) |
 | `linux_substrate.py` (`WanServer`) | `WanServer` | `WanServerDevice` | `CurlHttpClientImpl`, `NcNetworkProbeImpl`, `InventoryDataPlaneEndpoint` |
 | `linux_substrate.py` (`LanClient`) | `LanClient` | `LanClientDevice` | `CurlHttpClientImpl`, `NcNetworkProbeImpl`, `LinuxIpInterfaceImpl`, `LiveInterfaceDataPlaneEndpoint` (queries the DHCP-assigned eth1 IP at runtime) |
 | `genieacs_acs.py` | `GenieacsAcs` | `AcsDevice` | `GenieacsTr069Server`, `HostPacketFilter`, `TcpdumpCapture`, `ScpFileTransfer` |
+
+The table lists the notable impls each driver attaches; see the driver
+source for the full set (including `_NotImplementedStub` slots for
+out-of-scope capability namespaces).
 
 Capability impls live under `cpe_plugin/devices/impls/`:
 `uci.py` (UCI firewall + zones), `linux_net.py` (ip_interface),
@@ -146,11 +157,12 @@ separately via `device_manager.get_device_by_type(CpeDevice)` in the
 "factory-default firewall state" Given step. No inventory-name strings
 appear anywhere in the feature files.
 
-## Reboot Lifecycle (UC-CPE-FW-05)
+## CPE Reboot Lifecycle
 
 `RpiPrplosCpe.cli.device_lifecycle` is an `AcsRebootDeviceLifecycle` impl
 that satisfies `testprotocols.device_lifecycle.DeviceLifecycle`. The boot
-hook and the UC-CPE-FW-05 step defs use the same impl:
+hook (`vitro_device_boot`) and the UC-CPE-FW-05 step defs share the
+same impl:
 
 1. `reset()` captures a wall-clock baseline (`datetime.now(timezone.utc)`)
    *before* sending the `reboot` command. The order matters: any later
