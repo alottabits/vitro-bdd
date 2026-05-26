@@ -32,6 +32,7 @@ from step_defs.firewall_steps import (
     role_http_gets_target_via_cpe_wan,
     role_probes_cpe_wan_port,
     role_probes_cpe_wan_port_within,
+    role_recovers_lan_connectivity_within,
     target_is_not_reachable,
     target_is_reachable,
 )
@@ -787,3 +788,39 @@ class TestCpeReturnsToServiceWithin:
         cpe_returns_to_service_within(30, ctx)
 
         cpe.device_lifecycle.wait_for_boot.assert_called_once_with(timeout_s=30)
+
+
+# ============================================================================
+# role_recovers_lan_connectivity_within
+# ============================================================================
+
+
+class TestRoleRecoversLanConnectivityWithin:
+    def _ctx(self, side_effect: Any) -> tuple[Any, Any]:
+        device = MagicMock()
+        device.data_plane_endpoint.get_ipv4_addr.side_effect = side_effect
+        ctx = SimpleNamespace(lan_server=device)
+        return device, ctx
+
+    def test_returns_when_endpoint_reports_ip(self):
+        device, ctx = self._ctx(side_effect=["", "", "192.168.10.234"])
+
+        with patch("step_defs.firewall_steps.wait_for_endpoint_ready") as mock_wait:
+            role_recovers_lan_connectivity_within("lan_server", 30, ctx)
+            mock_wait.assert_called_once_with(device.data_plane_endpoint, timeout_s=30)
+
+    def test_propagates_timeout_when_endpoint_never_ready(self):
+        device, ctx = self._ctx(side_effect=[""] * 100)
+
+        with patch(
+            "step_defs.firewall_steps.wait_for_endpoint_ready",
+            side_effect=TimeoutError("endpoint did not become ready within 30s"),
+        ):
+            with pytest.raises(TimeoutError, match="did not become ready"):
+                role_recovers_lan_connectivity_within("lan_server", 30, ctx)
+
+    def test_raises_when_role_unbound(self):
+        ctx = SimpleNamespace()
+
+        with pytest.raises(ValueError, match="lan_server"):
+            role_recovers_lan_connectivity_within("lan_server", 30, ctx)

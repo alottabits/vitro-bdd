@@ -22,6 +22,7 @@ from typing import Any, cast
 
 from pytest_bdd import given, parsers, then, when
 from testoperations.firewall import reset_to_factory_default
+from testoperations.network_endpoint import wait_for_endpoint_ready
 from testprotocols.devices.client import LanClientDevice
 from testprotocols.devices.cpe import CpeDevice
 from testprotocols.devices.wan import WanServerDevice
@@ -448,10 +449,34 @@ def operator_reboots_the_cpe(vt_context: Any) -> None:
 
 @then(parsers.parse("the CPE returns to service within {timeout:d} seconds"))
 def cpe_returns_to_service_within(timeout: int, vt_context: Any) -> None:
-    """Block until the ACS sees a post-reboot Boot Inform, within *timeout*.
+    """Block until the driver verifies the CPE has returned to service.
 
-    Raises ``TimeoutError`` if no fresh Boot Inform arrives in time —
-    that fails the scenario explicitly per the UC's "no silent hang"
-    minimal guarantee.
+    Stays agnostic about *how* the driver verifies — the cpe-gateway
+    impl polls the ACS for a post-reboot Boot Inform, but a generic
+    Linux driver might poll SSH and check ``uptime``, a vendor CLI
+    driver might watch its own provisioning state, etc. Raises
+    ``TimeoutError`` if recovery is not confirmed within *timeout*
+    seconds, failing the scenario explicitly per the UC's "no silent
+    hang" minimal guarantee.
     """
     get_cpe(vt_context).device_lifecycle.wait_for_boot(timeout_s=timeout)
+
+
+@then(
+    parsers.parse(
+        "the {role} recovers its LAN network connectivity within {timeout:d} seconds"
+    )
+)
+def role_recovers_lan_connectivity_within(
+    role: str, timeout: int, vt_context: Any
+) -> None:
+    """Poll *role*'s data-plane endpoint until it reports a non-empty IPv4.
+
+    The CPE reboot drops the LAN container's DHCP lease; even after the
+    CPE's management plane reports ready, the LAN client may take a few
+    more seconds to re-lease and route. Without this gate, the very next
+    data-plane probe in the scenario could race the lease re-acquisition
+    and report a spurious failure.
+    """
+    actor = get_endpoint_by_role(vt_context, role)
+    wait_for_endpoint_ready(actor.data_plane_endpoint, timeout_s=timeout)

@@ -20,6 +20,7 @@ Feature: UC-CPE-FW-05 Firewall persistence across reboot
     Then the wan_server is reachable
     When the operator reboots the CPE
     Then the CPE returns to service within 120 seconds
+    And the lan_server recovers its LAN network connectivity within 30 seconds
     When the wan_client issues an HTTP GET to the lan_server via the CPE's WAN IP on port 80
     Then the lan_server is reachable
     When the lan_server issues an HTTP GET to the wan_server
