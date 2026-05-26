@@ -77,17 +77,17 @@ class TestGetCpeAndEndpoint:
 
 
 class TestCpeFactoryDefaultState:
-    def _patch_vitro_lib(self, monkeypatch, cpe: Any) -> Any:
+    def _patch_device_manager(self, monkeypatch, cpe: Any) -> Any:
+        """Patch the module-level ``get_device_manager`` so the keyword
+        body sees a fake DeviceManager that returns *cpe* when queried."""
         dm = MagicMock()
         dm.get_device_by_type.return_value = cpe
-        lib_instance = MagicMock()
-        lib_instance.get_device_manager.return_value = dm
-        monkeypatch.setattr(fk, "VitroLibrary", lambda: lib_instance)
+        monkeypatch.setattr(fk, "get_device_manager", lambda: dm)
         return dm
 
     def test_resets_firewall_and_binds_cpe_on_context(self, monkeypatch):
         cpe = MagicMock()
-        self._patch_vitro_lib(monkeypatch, cpe)
+        self._patch_device_manager(monkeypatch, cpe)
         kw = FirewallKeywords()
 
         with patch.object(fk, "reset_to_factory_default") as mock_reset:
@@ -100,7 +100,7 @@ class TestCpeFactoryDefaultState:
         from testprotocols.devices.cpe import CpeDevice
 
         cpe = MagicMock()
-        dm = self._patch_vitro_lib(monkeypatch, cpe)
+        dm = self._patch_device_manager(monkeypatch, cpe)
         kw = FirewallKeywords()
 
         with patch.object(fk, "reset_to_factory_default"):
@@ -110,7 +110,7 @@ class TestCpeFactoryDefaultState:
 
     def test_propagates_reset_failure(self, monkeypatch):
         cpe = MagicMock()
-        self._patch_vitro_lib(monkeypatch, cpe)
+        self._patch_device_manager(monkeypatch, cpe)
         kw = FirewallKeywords()
 
         with patch.object(
@@ -142,9 +142,7 @@ class TestDiscoverDevicesForUseCase:
             return {}
 
         dm.get_devices_by_type.side_effect = by_type
-        lib_instance = MagicMock()
-        lib_instance.get_device_manager.return_value = dm
-        monkeypatch.setattr(fk, "VitroLibrary", lambda: lib_instance)
+        monkeypatch.setattr(fk, "get_device_manager", lambda: dm)
         return dm
 
     def test_assigns_distinct_wan_devices_in_name_order(self, monkeypatch):
