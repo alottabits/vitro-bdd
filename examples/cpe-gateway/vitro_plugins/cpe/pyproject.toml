@@ -1,0 +1,22 @@
+[project]
+name = "vitro-cpe"
+version = "0.1.0"
+description = "Vitro plugin for CPE gateway firewall testing (RPi prplOS, console-driven)"
+requires-python = ">=3.11"
+dependencies = [
+    "vitro",
+    "testprotocols",
+    "pexpect>=4.9",
+    "httpx>=0.27",  # GenieACS NBI client; mirrors boardfarm3/devices/genie_acs.py
+]
+
+[project.entry-points."vitro"]
+# Entry-point name MUST differ from every `device.name` in inventory.json:
+# vitro's device_manager.register_device uses device_name as the pluggy
+# plugin name, and pluggy enforces global uniqueness. With an entry-point
+# named "cpe" you'd collide with an inventory device also named "cpe".
+vitro-cpe-plugin = "cpe_plugin"
+
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"

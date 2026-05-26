@@ -25,7 +25,7 @@ if str(_PYTEST_FW) not in sys.path:
 
 
 @pytest.fixture
-def bf_context() -> SimpleNamespace:
+def vt_context() -> SimpleNamespace:
     """Empty attribute bag mimicking ``ContextStorage`` for unit tests."""
     return SimpleNamespace()
 
@@ -110,25 +110,25 @@ def mock_sipcenter() -> MagicMock:
 
 @pytest.fixture
 def context_with_phones(
-    bf_context: SimpleNamespace,
+    vt_context: SimpleNamespace,
     phone1: MagicMock,
     phone2: MagicMock,
     phone3: MagicMock,
     mock_sipcenter: MagicMock,
 ) -> SimpleNamespace:
-    """bf_context with phone1/phone2/phone3, sipcenter, and caller/callee roles."""
-    bf_context.phone1 = phone1
-    bf_context.phone2 = phone2
-    bf_context.phone3 = phone3
-    bf_context.sipcenter = mock_sipcenter
-    bf_context.caller = phone1
-    bf_context.callee = phone2
-    bf_context.configured_phones = {
+    """vt_context with phone1/phone2/phone3, sipcenter, and caller/callee roles."""
+    vt_context.phone1 = phone1
+    vt_context.phone2 = phone2
+    vt_context.phone3 = phone3
+    vt_context.sipcenter = mock_sipcenter
+    vt_context.caller = phone1
+    vt_context.callee = phone2
+    vt_context.configured_phones = {
         "phone1": ("phone1", phone1),
         "phone2": ("phone2", phone2),
         "phone3": ("phone3", phone3),
     }
-    return bf_context
+    return vt_context
 
 
 # ---------------------------------------------------------------------------

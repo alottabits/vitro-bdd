@@ -124,9 +124,9 @@ class TestGetPhoneByName:
     ) -> None:
         assert get_phone_by_name(context_with_phones, "phone1") is phone1
 
-    def test_unknown_raises(self, bf_context: SimpleNamespace) -> None:
+    def test_unknown_raises(self, vt_context: SimpleNamespace) -> None:
         with pytest.raises(ValueError, match="not found in context"):
-            get_phone_by_name(bf_context, "phone99")
+            get_phone_by_name(vt_context, "phone99")
 
 
 class TestGetPhoneByRole:
@@ -140,9 +140,9 @@ class TestGetPhoneByRole:
     ) -> None:
         assert get_phone_by_role(context_with_phones, "callee") is phone2
 
-    def test_caller_unset_raises(self, bf_context: SimpleNamespace) -> None:
+    def test_caller_unset_raises(self, vt_context: SimpleNamespace) -> None:
         with pytest.raises(ValueError, match="Caller phone not set"):
-            get_phone_by_role(bf_context, "caller")
+            get_phone_by_role(vt_context, "caller")
 
     def test_unknown_role_raises(self, context_with_phones: SimpleNamespace) -> None:
         with pytest.raises(ValueError, match="Unknown role"):
@@ -204,17 +204,17 @@ class TestCheckKamailioActiveCalls:
 
 class TestVerifySipMessageInLogs:
     def test_pass_when_message_found(
-        self, mock_sipcenter: MagicMock, bf_context: SimpleNamespace
+        self, mock_sipcenter: MagicMock, vt_context: SimpleNamespace
     ) -> None:
         mock_sipcenter.sip_server.verify_sip_message.return_value = True
-        assert verify_sip_message_in_logs(mock_sipcenter, "INVITE", bf_context) is True
+        assert verify_sip_message_in_logs(mock_sipcenter, "INVITE", vt_context) is True
 
     def test_fail_when_message_missing(
-        self, mock_sipcenter: MagicMock, bf_context: SimpleNamespace
+        self, mock_sipcenter: MagicMock, vt_context: SimpleNamespace
     ) -> None:
         mock_sipcenter.sip_server.verify_sip_message.return_value = False
         with pytest.raises(AssertionError, match="not found in sipcenter log"):
-            verify_sip_message_in_logs(mock_sipcenter, "BYE", bf_context)
+            verify_sip_message_in_logs(mock_sipcenter, "BYE", vt_context)
 
 
 class TestVerifyRtpSession:
@@ -241,7 +241,7 @@ class TestCheckRtpengineEngagement:
 class TestRegisterPhonesForScenario:
     def test_pass_registers_all(
         self,
-        bf_context: SimpleNamespace,
+        vt_context: SimpleNamespace,
         device_manager: MagicMock,
         mock_sipcenter: MagicMock,
         phone1: MagicMock,
@@ -254,7 +254,7 @@ class TestRegisterPhonesForScenario:
             "phone2": phone2,
         }
         registered = _register_phones_for_scenario(
-            device_manager, bf_context, ["phone1", "phone2"]
+            device_manager, vt_context, ["phone1", "phone2"]
         )
         assert [n for n, _ in registered] == ["phone1", "phone2"]
         phone1.sip_phone.phone_config.assert_called_once()
@@ -262,7 +262,7 @@ class TestRegisterPhonesForScenario:
 
     def test_fail_phone_not_in_inventory(
         self,
-        bf_context: SimpleNamespace,
+        vt_context: SimpleNamespace,
         device_manager: MagicMock,
         mock_sipcenter: MagicMock,
         phone1: MagicMock,
@@ -271,12 +271,12 @@ class TestRegisterPhonesForScenario:
         device_manager.get_devices_by_type.return_value = {"phone1": phone1}
         with pytest.raises(ValueError, match="not in the"):
             _register_phones_for_scenario(
-                device_manager, bf_context, ["phone1", "phone99"]
+                device_manager, vt_context, ["phone1", "phone99"]
             )
 
     def test_fail_when_registration_times_out(
         self,
-        bf_context: SimpleNamespace,
+        vt_context: SimpleNamespace,
         device_manager: MagicMock,
         mock_sipcenter: MagicMock,
         phone1: MagicMock,
@@ -287,7 +287,7 @@ class TestRegisterPhonesForScenario:
         device_manager.get_device_by_type.return_value = mock_sipcenter
         device_manager.get_devices_by_type.return_value = {"phone1": phone1}
         with pytest.raises(AssertionError, match="did not register"):
-            _register_phones_for_scenario(device_manager, bf_context, ["phone1"])
+            _register_phones_for_scenario(device_manager, vt_context, ["phone1"])
 
 
 class TestPhoneDialsPhoneHelper:
@@ -316,30 +316,30 @@ class TestPhoneHangupByNameHelper:
 class TestSipServerIsRunning:
     def test_pass_when_running(
         self,
-        bf_context: SimpleNamespace,
+        vt_context: SimpleNamespace,
         device_manager: MagicMock,
         mock_sipcenter: MagicMock,
     ) -> None:
         device_manager.get_device_by_type.return_value = mock_sipcenter
-        sip_server_is_running(device_manager, bf_context)
-        assert bf_context.sipcenter is mock_sipcenter
+        sip_server_is_running(device_manager, vt_context)
+        assert vt_context.sipcenter is mock_sipcenter
 
     def test_fail_when_not_running(
         self,
-        bf_context: SimpleNamespace,
+        vt_context: SimpleNamespace,
         device_manager: MagicMock,
         mock_sipcenter: MagicMock,
     ) -> None:
         mock_sipcenter.sip_server.get_status.return_value = "Stopped"
         device_manager.get_device_by_type.return_value = mock_sipcenter
         with pytest.raises(AssertionError, match="not running"):
-            sip_server_is_running(device_manager, bf_context)
+            sip_server_is_running(device_manager, vt_context)
 
 
 class TestValidateUseCasePhoneRequirements:
     def test_pass_registers_and_teardown_kills(
         self,
-        bf_context: SimpleNamespace,
+        vt_context: SimpleNamespace,
         device_manager: MagicMock,
         mock_sipcenter: MagicMock,
         phone1: MagicMock,
@@ -355,18 +355,18 @@ class TestValidateUseCasePhoneRequirements:
         gen = _run_step(
             validate_use_case_phone_requirements,
             device_manager,
-            bf_context,
+            vt_context,
             datatable,
         )
-        assert bf_context.phone1 is phone1
-        assert bf_context.phone2 is phone2
+        assert vt_context.phone1 is phone1
+        assert vt_context.phone2 is phone2
         _drive_teardown(gen)
         phone1.sip_phone.phone_kill.assert_called_once()
         phone2.sip_phone.phone_kill.assert_called_once()
 
     def test_fail_missing_phone(
         self,
-        bf_context: SimpleNamespace,
+        vt_context: SimpleNamespace,
         device_manager: MagicMock,
         mock_sipcenter: MagicMock,
         phone1: MagicMock,
@@ -378,13 +378,13 @@ class TestValidateUseCasePhoneRequirements:
             _run_step(
                 validate_use_case_phone_requirements,
                 device_manager,
-                bf_context,
+                vt_context,
                 datatable,
             )
 
     def test_teardown_swallows_kill_errors(
         self,
-        bf_context: SimpleNamespace,
+        vt_context: SimpleNamespace,
         device_manager: MagicMock,
         mock_sipcenter: MagicMock,
         phone1: MagicMock,
@@ -397,7 +397,7 @@ class TestValidateUseCasePhoneRequirements:
         gen = _run_step(
             validate_use_case_phone_requirements,
             device_manager,
-            bf_context,
+            vt_context,
             datatable,
         )
         _drive_teardown(gen)  # must not raise
@@ -610,14 +610,14 @@ class TestPhoneInActiveCall:
         phone3.sip_phone.on_hook.assert_called_once()
 
     def test_skip_when_no_third_phone(
-        self, bf_context: SimpleNamespace, phone1: MagicMock
+        self, vt_context: SimpleNamespace, phone1: MagicMock
     ) -> None:
-        bf_context.caller = phone1
-        bf_context.callee = phone1
-        bf_context.configured_phones = {"phone1": ("phone1", phone1)}
-        gen = _run_step(phone_in_active_call, "caller", bf_context)
+        vt_context.caller = phone1
+        vt_context.callee = phone1
+        vt_context.configured_phones = {"phone1": ("phone1", phone1)}
+        gen = _run_step(phone_in_active_call, "caller", vt_context)
         # No busy_maker assigned — step yields without raising.
-        assert not hasattr(bf_context, "busy_maker")
+        assert not hasattr(vt_context, "busy_maker")
         _drive_teardown(gen)
 
 
@@ -872,30 +872,30 @@ class TestNullAudioStubs:
 class TestSipServerIsRunningShort:
     def test_pass(
         self,
-        bf_context: SimpleNamespace,
+        vt_context: SimpleNamespace,
         device_manager: MagicMock,
         mock_sipcenter: MagicMock,
     ) -> None:
         device_manager.get_device_by_type.return_value = mock_sipcenter
-        sip_server_is_running_short(device_manager, bf_context)
-        assert bf_context.sipcenter is mock_sipcenter
+        sip_server_is_running_short(device_manager, vt_context)
+        assert vt_context.sipcenter is mock_sipcenter
 
     def test_fail(
         self,
-        bf_context: SimpleNamespace,
+        vt_context: SimpleNamespace,
         device_manager: MagicMock,
         mock_sipcenter: MagicMock,
     ) -> None:
         mock_sipcenter.sip_server.get_status.return_value = "Stopped"
         device_manager.get_device_by_type.return_value = mock_sipcenter
         with pytest.raises(AssertionError, match="not running"):
-            sip_server_is_running_short(device_manager, bf_context)
+            sip_server_is_running_short(device_manager, vt_context)
 
 
 class TestAtLeastTwoPhonesRegistered:
     def test_pass_and_teardown(
         self,
-        bf_context: SimpleNamespace,
+        vt_context: SimpleNamespace,
         device_manager: MagicMock,
         mock_sipcenter: MagicMock,
         phone1: MagicMock,
@@ -907,9 +907,9 @@ class TestAtLeastTwoPhonesRegistered:
             "phone1": phone1,
             "phone2": phone2,
         }
-        gen = _run_step(at_least_two_phones_registered, device_manager, bf_context)
-        assert bf_context.phone1 is phone1
-        assert bf_context.phone2 is phone2
+        gen = _run_step(at_least_two_phones_registered, device_manager, vt_context)
+        assert vt_context.phone1 is phone1
+        assert vt_context.phone2 is phone2
         _drive_teardown(gen)
         phone1.sip_phone.phone_kill.assert_called_once()
         phone2.sip_phone.phone_kill.assert_called_once()

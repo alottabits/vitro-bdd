@@ -19,13 +19,13 @@ from pathlib import Path
 import pytest
 from pytest_bdd import given, parsers, then, when
 from pytest_vitro.vitro_fixtures import (
-    bf_context,
+    vt_context,
     device_manager,
     vitro_config,
 )
 
 # Re-export fixtures so pytest discovers them
-__all__ = ["bf_context", "device_manager", "vitro_config"]
+__all__ = ["vt_context", "device_manager", "vitro_config"]
 
 
 # ---------------------------------------------------------------------------

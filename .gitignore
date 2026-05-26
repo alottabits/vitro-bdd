@@ -222,3 +222,6 @@ examples/*/raikou/testbed-ca/pki/
 
 # Generated DNS zone files (regenerated via render-zone.sh)
 examples/*/raikou/zone/
+
+# Internal planning/process notes — kept local, not for the public repo.
+docs/superpowers/
