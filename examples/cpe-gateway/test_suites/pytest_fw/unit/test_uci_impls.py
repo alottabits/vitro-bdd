@@ -96,6 +96,54 @@ def test_add_rule_includes_protocol_and_dst_port_when_specified():
     assert "uci set firewall.@rule[-1].target='REJECT'" in cmds
 
 
+def test_add_rule_maps_standard_FORWARD_chain_to_wildcard_zones():
+    """The protocol-standard ``FORWARD`` chain (per
+    ``testprotocols.packet_filter``) translates into UCI's wildcard
+    zone pair ``src='*' dest='*'``. The rule's src_cidr / dst_cidr
+    scope the match — the wildcard zones make it portable across
+    UCI zone definitions."""
+    device, fw = _fw()
+    fw.add_rule(
+        "FORWARD",
+        _rule(
+            name="deny_x",
+            action="deny",
+            src_cidr="192.168.10.234/32",
+            dst_cidr="172.25.1.2/32",
+            protocol="any",
+        ),
+    )
+
+    cmds = _cmds(device)
+    assert "uci set firewall.@rule[-1].src='*'" in cmds
+    assert "uci set firewall.@rule[-1].dest='*'" in cmds
+    assert "uci set firewall.@rule[-1].src_ip='192.168.10.234/32'" in cmds
+    assert "uci set firewall.@rule[-1].dest_ip='172.25.1.2/32'" in cmds
+    assert "uci set firewall.@rule[-1].target='DROP'" in cmds
+
+
+def test_add_rule_omits_empty_src_for_OUTPUT_chain():
+    """``OUTPUT`` rules apply to traffic originating from the firewall —
+    no source zone needed (UCI's convention)."""
+    device, fw = _fw()
+    fw.add_rule("OUTPUT", _rule(name="out_rule", action="deny", dst_cidr="8.8.8.8/32"))
+
+    cmds = _cmds(device)
+    assert not any(c.startswith("uci set firewall.@rule[-1].src=") for c in cmds)
+    assert "uci set firewall.@rule[-1].dest='*'" in cmds
+
+
+def test_add_rule_omits_empty_dest_for_INPUT_chain():
+    """``INPUT`` rules apply to traffic destined to the firewall itself —
+    no destination zone needed."""
+    device, fw = _fw()
+    fw.add_rule("INPUT", _rule(name="in_rule", action="deny", src_cidr="10.0.0.5/32"))
+
+    cmds = _cmds(device)
+    assert "uci set firewall.@rule[-1].src='*'" in cmds
+    assert not any(c.startswith("uci set firewall.@rule[-1].dest=") for c in cmds)
+
+
 def test_add_rule_skips_optional_fields_with_default_wildcard_values():
     """src_cidr=0.0.0.0/0, dst_cidr=0.0.0.0/0, dst_port='any', proto='any'
     are wildcards — UCI doesn't need them set explicitly (omitting yields

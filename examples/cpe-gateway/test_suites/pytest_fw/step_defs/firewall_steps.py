@@ -354,9 +354,12 @@ def role_http_gets_target_via_cpe_wan(
 # Egress-deny rule steps (UC-CPE-FW-03)
 # ============================================================================
 #
-# The rule lives on the CPE's PacketFilter ``lan-wan`` chain (UCI src='lan',
-# dest='wan'); it drops traffic from ``<role>``'s data-plane IP to
-# ``<target_role>``'s data-plane IP. Rule name is deterministic
+# The rule lives on the CPE's PacketFilter ``FORWARD`` chain (the standard
+# iptables chain name per the ``testprotocols.packet_filter`` contract); it
+# drops traffic from ``<role>``'s data-plane IP to ``<target_role>``'s
+# data-plane IP. The driver translates the standard chain into whatever
+# vendor primitive it needs — the step def stays transport-agnostic. Rule
+# name is deterministic
 # (``deny_<role>_to_<target_role>``) so the explicit remove step and the
 # yield-teardown can both find it.
 
@@ -386,7 +389,7 @@ def admin_adds_egress_deny_rule(role: str, target_role: str, vt_context: Any):
     src_ip = actor.data_plane_endpoint.get_ipv4_addr()
     dst_ip = target.data_plane_endpoint.get_ipv4_addr()
     rule_name = _egress_deny_rule_name(role, target_role)
-    chain = "lan-wan"
+    chain = "FORWARD"
 
     rule = FirewallRule(
         name=rule_name,
@@ -422,4 +425,4 @@ def admin_removes_egress_deny_rule(
 ) -> None:
     """Removes the egress-deny rule named ``deny_<role>_to_<target_role>``."""
     cpe = get_cpe(vt_context)
-    cpe.firewall.remove_rule("lan-wan", _egress_deny_rule_name(role, target_role))
+    cpe.firewall.remove_rule("FORWARD", _egress_deny_rule_name(role, target_role))

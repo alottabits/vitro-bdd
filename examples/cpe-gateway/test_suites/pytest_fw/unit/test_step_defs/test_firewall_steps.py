@@ -622,7 +622,7 @@ class TestAdminAddsEgressDenyRule:
         next(gen)
 
         chain, rule = cpe.firewall.add_rule.call_args.args
-        assert chain == "lan-wan"
+        assert chain == "FORWARD"
         assert isinstance(rule, FirewallRule)
         assert rule.name == "deny_lan_client_to_wan_blocked"
         assert rule.action == "deny"
@@ -651,7 +651,7 @@ class TestAdminAddsEgressDenyRule:
             next(gen)
 
         cpe.firewall.remove_rule.assert_called_once_with(
-            "lan-wan", "deny_lan_client_to_wan_blocked"
+            "FORWARD", "deny_lan_client_to_wan_blocked"
         )
 
     def test_teardown_skips_remove_when_already_removed(self):
@@ -719,7 +719,7 @@ class TestAdminRemovesEgressDenyRule:
         admin_removes_egress_deny_rule("lan_client", "wan_blocked", ctx)
 
         cpe.firewall.remove_rule.assert_called_once_with(
-            "lan-wan", "deny_lan_client_to_wan_blocked"
+            "FORWARD", "deny_lan_client_to_wan_blocked"
         )
 
     def test_propagates_remove_failure(self):

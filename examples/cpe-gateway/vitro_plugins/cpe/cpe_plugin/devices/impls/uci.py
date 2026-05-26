@@ -19,10 +19,23 @@ from typing import Any
 
 from testprotocols.models.firewall import FirewallRule, PortMapping
 
-# Map abstract FirewallRule.chain identifiers to UCI src/dest zone pairs.
-# The "wan-lan" chain means src=wan, dest=lan (WAN-originated traffic
-# towards the LAN). Adjust if a CPE rebuild changes the default zones.
+# Map abstract chain identifiers to UCI src/dest zone pairs.
+#
+# The ``testprotocols.packet_filter`` contract names chains by the standard
+# iptables identifiers (``INPUT`` / ``OUTPUT`` / ``FORWARD``). UCI doesn't
+# model those directly — it carves filtering by zone pair instead. We
+# translate the standard names into UCI's wildcard form (``src='*'`` /
+# ``dest='*'``) so a single rule applies regardless of which zones the
+# traffic traverses; the rule's ``src_cidr`` / ``dst_cidr`` still scope it
+# to the exact flow the caller cares about.
+#
+# The ``wan-lan`` / ``lan-wan`` keys are retained as plugin-local aliases
+# for tests that want to pin a specific zone pair, but step defs should
+# stick to the protocol-standard chains.
 _CHAIN_SRC_DEST: dict[str, tuple[str, str]] = {
+    "INPUT": ("*", ""),
+    "OUTPUT": ("", "*"),
+    "FORWARD": ("*", "*"),
     "wan-lan": ("wan", "lan"),
     "lan-wan": ("lan", "wan"),
 }
@@ -61,20 +74,24 @@ class UciFirewall:
 
     # ---- PacketFilter surface (Task 16) ------------------------------
     def add_rule(self, chain: str, rule: FirewallRule, position=None) -> None:
-        """Add a packet-filter rule to a UCI chain.
+        """Add a packet-filter rule to a chain.
 
-        ``chain`` is the abstract "wan-lan" / "lan-wan" identifier; it
-        maps to UCI src/dest zone fields via _CHAIN_SRC_DEST. Wildcard
-        fields (src_cidr=0.0.0.0/0, dst_cidr=0.0.0.0/0, dst_port='any',
-        protocol='any') are omitted so the resulting `uci show firewall`
-        output stays clean.
+        ``chain`` is one of the standard iptables identifiers ``INPUT`` /
+        ``OUTPUT`` / ``FORWARD`` per the ``PacketFilter`` contract; the
+        plugin-local ``wan-lan`` / ``lan-wan`` aliases are also accepted
+        for tests that want to pin a specific UCI zone pair. Empty
+        src/dest entries are skipped so INPUT- and OUTPUT-style rules
+        don't end up with stray empty fields in the ``uci show``
+        output. Wildcard fields (src_cidr=0.0.0.0/0, dst_cidr=0.0.0.0/0,
+        dst_port='any', protocol='any') are omitted for the same reason.
         """
         src, dest = _CHAIN_SRC_DEST.get(chain, (chain, ""))
         target = _ACTION_TO_UCI.get(rule.action, rule.action.upper())
 
         self._exec("uci add firewall rule")
         self._exec(f"uci set firewall.@rule[-1].name='{rule.name}'")
-        self._exec(f"uci set firewall.@rule[-1].src='{src}'")
+        if src:
+            self._exec(f"uci set firewall.@rule[-1].src='{src}'")
         if dest:
             self._exec(f"uci set firewall.@rule[-1].dest='{dest}'")
         if rule.src_cidr and rule.src_cidr != "0.0.0.0/0":
