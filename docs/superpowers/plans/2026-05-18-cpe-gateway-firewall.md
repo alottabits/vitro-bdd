@@ -14,7 +14,7 @@
 
 Two scope decisions drive this addendum:
 
-1. **The Phase 0 TR-181 capability probe** (see `examples/cpe-gateway/docs/prplos-tr069-capability-probe.md`) established that the prplOS 4.0.3 image on the testbed RPi does **not** expose `Device.Firewall.*`, `Device.NAT.PortMapping.*`, `Device.IP.*`, `Device.WiFi.*`, or any `Device.X_PRPL_*` vendor extensions. iCWMPD is installed and informing, but the `tr181-firewall` / `tr181-nat` / `tr181-ip-*` ambiorix data-model packages are absent from the build.
+1. **The Phase 0 TR-181 capability probe** (see `docs/superpowers/plans/prplos-tr069-capability-probe.md`) established that the prplOS 4.0.3 image on the testbed RPi does **not** expose `Device.Firewall.*`, `Device.NAT.PortMapping.*`, `Device.IP.*`, `Device.WiFi.*`, or any `Device.X_PRPL_*` vendor extensions. iCWMPD is installed and informing, but the `tr181-firewall` / `tr181-nat` / `tr181-ip-*` ambiorix data-model packages are absent from the build.
 2. **The example is intentionally narrow** — its purpose is to show *how to integrate a physical CPE into vitro-bdd*. All test scenarios drive the CPE via its serial console only; no test code talks to the ACS. The ACS + Mongo containers stay in the Raikou topology because a realistic in-field deployment provisions the CPE via TR-069 at boot — the testbed mirrors that — but they're "ambient infrastructure", not vitro devices.
 
 **Net effect on this plan — console-only scope:**
@@ -226,7 +226,7 @@ git commit -m "docs(cpe-gateway): pin container image tags + record CPE hardware
 ## Task 3: TR-181 capability probe on prplOS
 
 **Files:**
-- Create: `examples/cpe-gateway/docs/prplos-tr069-capability-probe.md`
+- Create: `docs/superpowers/plans/prplos-tr069-capability-probe.md`
 
 Goal: enumerate which TR-181 objects the prplOS image actually exposes under `Device.Firewall.*`, `Device.NAT.PortMapping.*`, and any vendor extensions (`Device.X_*`). Findings drive Task 4's path-mapping decisions and gate Phase 4 (`Tr069Firewall`) impl.
 
@@ -299,14 +299,14 @@ ACS: GenieACS <version>.
 - [ ] **Step 6: Commit.**
 
 ```bash
-git add examples/cpe-gateway/docs/prplos-tr069-capability-probe.md
+git add docs/superpowers/plans/prplos-tr069-capability-probe.md
 git commit -m "docs(cpe-gateway): TR-181 capability probe results for prplOS"
 ```
 
 ## Task 4: Translate probe findings into a path mapping
 
 **Files:**
-- Create: `examples/cpe-gateway/docs/tr181-path-mapping.md`
+- Create: `docs/superpowers/plans/tr181-path-mapping.md`
 
 - [ ] **Step 1: Write the canonical mapping table.**
 
@@ -355,7 +355,7 @@ When the probe finds vendor-extended field names, record them here so `Tr069Fire
 - [ ] **Step 2: Commit.**
 
 ```bash
-git add examples/cpe-gateway/docs/tr181-path-mapping.md
+git add docs/superpowers/plans/tr181-path-mapping.md
 git commit -m "docs(cpe-gateway): TR-181 path mapping derived from capability probe"
 ```
 
