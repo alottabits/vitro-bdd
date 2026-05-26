@@ -39,9 +39,7 @@ def _normalize_prompt(value: object) -> list[str]:
     return [_DEFAULT_SHELL_PROMPT]
 
 
-def open_console(
-    config: dict, cmdline_args: Namespace, *, name: str
-) -> VitroPexpect:
+def open_console(config: dict, cmdline_args: Namespace, *, name: str) -> VitroPexpect:
     """Open and authenticate a console for a cpe-gateway device.
 
     Returns a VitroPexpect ready for execute_command.

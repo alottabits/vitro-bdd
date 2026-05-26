@@ -10,7 +10,6 @@ informed at least once. Run via:
 from __future__ import annotations
 
 import json
-import os
 from argparse import Namespace
 from pathlib import Path
 
@@ -97,5 +96,7 @@ def test_gpv_returns_device_info_serial():
         (r["value"] for r in out if r["key"] == "Device.DeviceInfo.SerialNumber"),
         None,
     )
-    assert serial == "1000000045048244", f"expected serial 1000000045048244, got {serial!r}"
+    assert serial == "1000000045048244", (
+        f"expected serial 1000000045048244, got {serial!r}"
+    )
     acs.tr069_server.close()

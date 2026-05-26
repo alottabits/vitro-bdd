@@ -199,11 +199,13 @@ class GenieacsTr069Server:
             leaf = flat.get(name)
             if leaf is None:
                 continue
-            out.append({
-                "key": name,
-                "value": leaf.get("_value"),
-                "type": leaf.get("_type", ""),
-            })
+            out.append(
+                {
+                    "key": name,
+                    "value": leaf.get("_value"),
+                    "type": leaf.get("_type", ""),
+                }
+            )
         return out
 
     def SPV(self, param_value, timeout=None, cpe_id=None) -> int:
@@ -298,13 +300,16 @@ class GenieacsTr069Server:
         as ``next_level=True`` from this code's perspective.
         """
         cid = self._resolve_cpe_id(cpe_id)
-        self._post_task(cid, {"name": "refreshObject", "objectName": param}, timeout=timeout)
+        self._post_task(
+            cid, {"name": "refreshObject", "objectName": param}, timeout=timeout
+        )
         time.sleep(_POST_TASK_SETTLE_S)
 
         query = quote(json.dumps({"_id": cid}), safe="")
         projection = quote(param, safe=",.")
         doc_list = self._get_json(
-            f"/devices?query={query}&projection={projection}", timeout=timeout,
+            f"/devices?query={query}&projection={projection}",
+            timeout=timeout,
         )
         if not doc_list:
             return []
@@ -315,7 +320,9 @@ class GenieacsTr069Server:
             if full_path.startswith(param)
         ]
 
-    def ScheduleInform(self, CommandKey: str = "Test", DelaySeconds: int = 20, cpe_id=None):
+    def ScheduleInform(
+        self, CommandKey: str = "Test", DelaySeconds: int = 20, cpe_id=None
+    ):
         """Schedule (or trigger) a CPE-to-ACS Inform.
 
         boardfarm parity: GenieACS has no scheduleInform task. For
@@ -342,17 +349,23 @@ class GenieacsTr069Server:
                 success = False
         else:
             target = datetime.now(timezone.utc) + timedelta(seconds=DelaySeconds)
-            success = bool(self.SPV(
-                {"Device.ManagementServer.PeriodicInformTime": target.strftime(
-                    "%Y-%m-%dT%H:%M:%SZ"
-                )},
-                cpe_id=cid,
-            ))
-        return [{
-            "key": "ScheduleInform",
-            "value": "1" if success else "0",
-            "type": "boolean",
-        }]
+            success = bool(
+                self.SPV(
+                    {
+                        "Device.ManagementServer.PeriodicInformTime": target.strftime(
+                            "%Y-%m-%dT%H:%M:%SZ"
+                        )
+                    },
+                    cpe_id=cid,
+                )
+            )
+        return [
+            {
+                "key": "ScheduleInform",
+                "value": "1" if success else "0",
+                "type": "boolean",
+            }
+        ]
 
     def GetRPCMethods(self, cpe_id=None):
         raise NotImplementedError(
@@ -377,9 +390,7 @@ class GenieacsTr069Server:
         cid = self._resolve_cpe_id(cpe_id)
         if not commandkey:
             commandkey = f"download-{int(time_now())}"
-        extracted_filename = (
-            url.split("/")[-1].split("?")[0] if url else "firmware.img"
-        )
+        extracted_filename = url.split("/")[-1].split("?")[0] if url else "firmware.img"
         body: dict[str, Any] = {
             "name": "download",
             "fileType": filetype,
@@ -537,8 +548,12 @@ class TcpdumpCapture:
         self._device = device
 
     def start_tcpdump(
-        self, interface, port=None, output_file="pkt_capture.pcap",
-        filters=None, additional_filters="",
+        self,
+        interface,
+        port=None,
+        output_file="pkt_capture.pcap",
+        filters=None,
+        additional_filters="",
     ):
         raise NotImplementedError("Task 13")
 

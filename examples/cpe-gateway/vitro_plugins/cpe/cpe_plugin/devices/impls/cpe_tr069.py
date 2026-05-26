@@ -51,5 +51,7 @@ class IcwmpdTr069Client:
 
     def get_tr069_log(self) -> list[str]:
         # iCWMPD logs to syslog; logread surfaces the recent ring buffer.
-        out = self._device.execute_command("logread 2>/dev/null | grep -iE 'cwmp|icwmpd'")
+        out = self._device.execute_command(
+            "logread 2>/dev/null | grep -iE 'cwmp|icwmpd'"
+        )
         return out.splitlines()

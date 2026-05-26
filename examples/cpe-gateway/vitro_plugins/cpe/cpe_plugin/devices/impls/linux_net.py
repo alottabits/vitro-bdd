@@ -8,7 +8,7 @@ from ipaddress import IPv4Address
 from .. import _linux_iface as _iface
 
 if TYPE_CHECKING:
-    from vitro.libraries.vitro_pexpect import VitroPexpect
+    pass
 
 
 class LinuxIpInterfaceImpl:
@@ -48,7 +48,9 @@ class LinuxIpInterfaceImpl:
         ip_address: IPv4Address,
         netmask: IPv4Address,
     ) -> None:
-        _iface.set_static_ip(self._device._require_console(), interface, ip_address, netmask)
+        _iface.set_static_ip(
+            self._device._require_console(), interface, ip_address, netmask
+        )
 
     def remove_static_ip(self, interface: str) -> None:
         _iface.remove_static_ip(self._device._require_console(), interface)

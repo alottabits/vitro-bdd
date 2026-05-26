@@ -43,11 +43,7 @@ def iface_ipv6(
     address_type = address_type.replace("-", "_")
     ips = _ip_addrs(console, interface, ipv6=True)
     return next(
-        (
-            ip
-            for ip in ips
-            if getattr(IPv6Interface(ip), f"is_{address_type}")
-        ),
+        (ip for ip in ips if getattr(IPv6Interface(ip), f"is_{address_type}")),
         "",
     )
 
@@ -113,9 +109,7 @@ def release_ipv6(
     console.expect(console._shell_prompt)
 
 
-def renew_ipv6(
-    console: VitroPexpect, interface: str, stateless: bool = False
-) -> None:
+def renew_ipv6(console: VitroPexpect, interface: str, stateless: bool = False) -> None:
     mode = "-S" if stateless else "-6"
     console.sudo_sendline(f"dhclient {mode} -v {interface}")
     if console.expect([pexpect.TIMEOUT, *console._shell_prompt], timeout=15) == 0:
@@ -155,15 +149,11 @@ def start_tcpdump(
 ) -> str:
     command = f"tcpdump -U -i {interface} -n -w {output_file} "
     filter_str = (
-        " ".join([" ".join(i) for i in filters.items()])
-        if filters is not None
-        else ""
+        " ".join([" ".join(i) for i in filters.items()]) if filters is not None else ""
     )
     filter_str += additional_filters or ""
     if port:
-        output = console.execute_command(
-            f"{command} 'portrange {port}' {filter_str} &"
-        )
+        output = console.execute_command(f"{command} 'portrange {port}' {filter_str} &")
     else:
         output = console.execute_command(f"{command} {filter_str} &")
     if console.expect_exact([f"tcpdump: listening on {interface}", pexpect.TIMEOUT]):
@@ -209,7 +199,9 @@ def tshark_read_pcap(
         msg = f"pcap file not found {fname}"
         raise FileNotFoundError(msg)
     if "was unexpected in this context" in output:
-        msg = f"Invalid filters for tshark read, review additional_args={additional_args}"
+        msg = (
+            f"Invalid filters for tshark read, review additional_args={additional_args}"
+        )
         raise RuntimeError(msg)
     if rm_pcap:
         console.sudo_sendline(f"rm {fname}")

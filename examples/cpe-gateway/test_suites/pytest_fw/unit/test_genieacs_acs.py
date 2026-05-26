@@ -75,18 +75,22 @@ def test_gpv_posts_getParameterValues_task_then_fetches_device(mock_client_cls):
     mock_client.post.return_value = MagicMock(status_code=202, json=lambda: [])
     mock_client.get.return_value = MagicMock(
         status_code=200,
-        json=lambda: [{
-            "_id": "CPE-1",
-            "Device": {
-                "DeviceInfo": {
-                    "SerialNumber": {"_value": "SN42", "_type": "xsd:string"},
+        json=lambda: [
+            {
+                "_id": "CPE-1",
+                "Device": {
+                    "DeviceInfo": {
+                        "SerialNumber": {"_value": "SN42", "_type": "xsd:string"},
+                    },
                 },
-            },
-        }],
+            }
+        ],
     )
 
     server = _server()
-    with patch("cpe_plugin.devices.impls.genieacs.time.sleep"):  # no real delay in tests
+    with patch(
+        "cpe_plugin.devices.impls.genieacs.time.sleep"
+    ):  # no real delay in tests
         out = server.GPV("Device.DeviceInfo.SerialNumber", cpe_id="CPE-1")
 
     post_url, post_body = _last_post(mock_client_cls)
@@ -233,15 +237,25 @@ def test_gpn_posts_refreshObject_task(mock_client_cls):
     mock_client.post.return_value = MagicMock(status_code=202, json=lambda: [])
     mock_client.get.return_value = MagicMock(
         status_code=200,
-        json=lambda: [{
-            "_id": "CPE-1",
-            "Device": {
-                "DeviceInfo": {
-                    "SerialNumber":   {"_value": "SN42",    "_writable": False, "_type": "xsd:string"},
-                    "Manufacturer":   {"_value": "PrplFnd", "_writable": False, "_type": "xsd:string"},
+        json=lambda: [
+            {
+                "_id": "CPE-1",
+                "Device": {
+                    "DeviceInfo": {
+                        "SerialNumber": {
+                            "_value": "SN42",
+                            "_writable": False,
+                            "_type": "xsd:string",
+                        },
+                        "Manufacturer": {
+                            "_value": "PrplFnd",
+                            "_writable": False,
+                            "_type": "xsd:string",
+                        },
+                    },
                 },
-            },
-        }],
+            }
+        ],
     )
 
     server = _server()
@@ -290,9 +304,7 @@ def test_schedule_inform_delayed_writes_periodicInformTime(mock_client_cls):
     _, body = _last_post(mock_client_cls)
     assert body["name"] == "setParameterValues"
     pairs = body["parameterValues"]
-    assert any(
-        p[0] == "Device.ManagementServer.PeriodicInformTime" for p in pairs
-    )
+    assert any(p[0] == "Device.ManagementServer.PeriodicInformTime" for p in pairs)
 
 
 @patch("cpe_plugin.devices.impls.genieacs.httpx.Client")
@@ -408,29 +420,31 @@ def test_get_cpe_connection_status_returns_dataclass(mock_client_cls):
     mock_client = mock_client_cls.return_value
     mock_client.get.return_value = MagicMock(
         status_code=200,
-        json=lambda: [{
-            "_id": "CPE-1",
-            "_lastInform": "2026-05-18T12:00:05.369Z",
-            "_lastBoot":   "2026-05-18T11:55:00.000Z",
-            "Device": {
-                "DeviceInfo": {
-                    "Manufacturer":    {"_value": "PrplFoundation"},
-                    "ModelName":       {"_value": "RPi4prplOS"},
-                    "SerialNumber":    {"_value": "SN42"},
-                    "HardwareVersion": {"_value": "Rev1"},
-                    "SoftwareVersion": {"_value": "prplOS-4.0.3"},
+        json=lambda: [
+            {
+                "_id": "CPE-1",
+                "_lastInform": "2026-05-18T12:00:05.369Z",
+                "_lastBoot": "2026-05-18T11:55:00.000Z",
+                "Device": {
+                    "DeviceInfo": {
+                        "Manufacturer": {"_value": "PrplFoundation"},
+                        "ModelName": {"_value": "RPi4prplOS"},
+                        "SerialNumber": {"_value": "SN42"},
+                        "HardwareVersion": {"_value": "Rev1"},
+                        "SoftwareVersion": {"_value": "prplOS-4.0.3"},
+                    },
                 },
-            },
-        }],
+            }
+        ],
     )
 
     server = _server()
     status = server.get_cpe_connection_status("CPE-1")
 
     assert isinstance(status, CpeConnectionStatus)
-    assert status.cached_manufacturer    == "PrplFoundation"
-    assert status.cached_model           == "RPi4prplOS"
-    assert status.cached_serial_number   == "SN42"
+    assert status.cached_manufacturer == "PrplFoundation"
+    assert status.cached_model == "RPi4prplOS"
+    assert status.cached_serial_number == "SN42"
     assert status.cached_hardware_version == "Rev1"
     assert status.cached_software_version == "prplOS-4.0.3"
     # last_inform_time / last_boot_time are parsed into datetimes
@@ -465,23 +479,25 @@ def test_get_cpe_connection_status_falls_back_to_deviceId_header(mock_client_cls
     mock_client = mock_client_cls.return_value
     mock_client.get.return_value = MagicMock(
         status_code=200,
-        json=lambda: [{
-            "_id": "00E04C-RPi4prplOS-1000000045048244",
-            "_lastInform": "2026-05-18T12:00:00.000Z",
-            "_deviceId": {
-                "_Manufacturer":  "prpl Foundation",
-                "_OUI":           "00E04C",
-                "_ProductClass":  "RPi4prplOS",
-                "_SerialNumber":  "1000000045048244",
-            },
-            "Device": {"DeviceInfo": {"_object": True}},  # leaves empty
-        }],
+        json=lambda: [
+            {
+                "_id": "00E04C-RPi4prplOS-1000000045048244",
+                "_lastInform": "2026-05-18T12:00:00.000Z",
+                "_deviceId": {
+                    "_Manufacturer": "prpl Foundation",
+                    "_OUI": "00E04C",
+                    "_ProductClass": "RPi4prplOS",
+                    "_SerialNumber": "1000000045048244",
+                },
+                "Device": {"DeviceInfo": {"_object": True}},  # leaves empty
+            }
+        ],
     )
 
     server = _server()
     status = server.get_cpe_connection_status("00E04C-RPi4prplOS-1000000045048244")
-    assert status.cached_manufacturer  == "prpl Foundation"
-    assert status.cached_model         == "RPi4prplOS"
+    assert status.cached_manufacturer == "prpl Foundation"
+    assert status.cached_model == "RPi4prplOS"
     assert status.cached_serial_number == "1000000045048244"
     # Leaves not in _deviceId stay None
     assert status.cached_hardware_version is None
@@ -493,11 +509,13 @@ def test_get_cpe_connection_status_offline_when_inform_stale(mock_client_cls):
     mock_client = mock_client_cls.return_value
     mock_client.get.return_value = MagicMock(
         status_code=200,
-        json=lambda: [{
-            "_id": "CPE-1",
-            "_lastInform": "2020-01-01T00:00:00.000Z",
-            "Device": {},
-        }],
+        json=lambda: [
+            {
+                "_id": "CPE-1",
+                "_lastInform": "2020-01-01T00:00:00.000Z",
+                "Device": {},
+            }
+        ],
     )
 
     server = _server()

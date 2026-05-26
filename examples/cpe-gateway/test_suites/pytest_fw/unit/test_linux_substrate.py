@@ -28,7 +28,12 @@ def test_wan_server_satisfies_wan_server_device_archetype():
 def test_lan_client_satisfies_lan_client_device_archetype():
     from cpe_plugin.devices.linux_substrate import LanClient
 
-    config = {"name": "lan", "type": "linux_lan_client", **_SSH_CONFIG, "ipaddr": "192.168.55.8"}
+    config = {
+        "name": "lan",
+        "type": "linux_lan_client",
+        **_SSH_CONFIG,
+        "ipaddr": "192.168.55.8",
+    }
     driver = LanClient.__new__(LanClient)
     LanClient.__init__(driver, config, Namespace(save_console_logs=""))
 
