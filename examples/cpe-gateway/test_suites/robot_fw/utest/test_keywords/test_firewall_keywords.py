@@ -373,14 +373,14 @@ def _ctx_with_cpe_and_target(target_ipv4: str = "192.168.1.10") -> FirewallKeywo
 
 
 class TestOperatorAddsPortForward:
-    def _patch_listener(self, monkeypatch) -> Any:
-        listener = MagicMock()
-        monkeypatch.setattr(fk, "_get_listener", lambda: listener)
-        return listener
+    def _patch_register_teardown(self, monkeypatch) -> Any:
+        mock_rt = MagicMock(name="register_teardown")
+        monkeypatch.setattr(fk, "register_teardown", mock_rt)
+        return mock_rt
 
     def test_adds_mapping_with_resolved_internal_host(self, monkeypatch):
         kw = _ctx_with_cpe_and_target("192.168.1.10")
-        self._patch_listener(monkeypatch)
+        self._patch_register_teardown(monkeypatch)
 
         kw.operator_adds_port_forward("lan_http", 80, "lan_server", 80)
 
@@ -395,12 +395,12 @@ class TestOperatorAddsPortForward:
 
     def test_registers_teardown_with_cleanup_function(self, monkeypatch):
         kw = _ctx_with_cpe_and_target()
-        listener = self._patch_listener(monkeypatch)
+        mock_rt = self._patch_register_teardown(monkeypatch)
 
         kw.operator_adds_port_forward("lan_http", 80, "lan_server", 80)
 
-        listener.register_teardown.assert_called_once()
-        args, _ = listener.register_teardown.call_args
+        mock_rt.assert_called_once()
+        args, _ = mock_rt.call_args
         description, fn, cpe_arg, name_arg = args
         assert "lan_http" in description
         assert fn is FirewallKeywords._cleanup_port_forward
@@ -412,14 +412,14 @@ class TestOperatorAddsPortForward:
         kw._context["cpe"].firewall.add_port_mapping.side_effect = RuntimeError(
             "uci commit failed"
         )
-        self._patch_listener(monkeypatch)
+        self._patch_register_teardown(monkeypatch)
 
         with pytest.raises(RuntimeError, match="uci commit failed"):
             kw.operator_adds_port_forward("lan_http", 80, "lan_server", 80)
 
     def test_supports_asymmetric_ports(self, monkeypatch):
         kw = _ctx_with_cpe_and_target()
-        self._patch_listener(monkeypatch)
+        self._patch_register_teardown(monkeypatch)
 
         kw.operator_adds_port_forward("lan_http_wrong", 8080, "lan_server", 80)
 
@@ -566,14 +566,14 @@ def _ctx_with_egress_deny_actors(
 
 
 class TestAdminAddsEgressDenyRule:
-    def _patch_listener(self, monkeypatch) -> Any:
-        listener = MagicMock()
-        monkeypatch.setattr(fk, "_get_listener", lambda: listener)
-        return listener
+    def _patch_register_teardown(self, monkeypatch) -> Any:
+        mock_rt = MagicMock(name="register_teardown")
+        monkeypatch.setattr(fk, "register_teardown", mock_rt)
+        return mock_rt
 
     def test_adds_rule_with_resolved_src_and_dst_cidrs(self, monkeypatch):
         kw = _ctx_with_egress_deny_actors("192.168.10.234", "172.25.1.2")
-        self._patch_listener(monkeypatch)
+        self._patch_register_teardown(monkeypatch)
 
         kw.admin_adds_egress_deny_rule("lan_client", "wan_blocked")
 
@@ -589,12 +589,12 @@ class TestAdminAddsEgressDenyRule:
 
     def test_registers_teardown_with_cleanup_function(self, monkeypatch):
         kw = _ctx_with_egress_deny_actors()
-        listener = self._patch_listener(monkeypatch)
+        mock_rt = self._patch_register_teardown(monkeypatch)
 
         kw.admin_adds_egress_deny_rule("lan_client", "wan_blocked")
 
-        listener.register_teardown.assert_called_once()
-        args, _ = listener.register_teardown.call_args
+        mock_rt.assert_called_once()
+        args, _ = mock_rt.call_args
         description, fn, cpe_arg, rule_name = args
         assert "deny_lan_client_to_wan_blocked" in description
         assert fn is FirewallKeywords._cleanup_egress_deny_rule
@@ -606,7 +606,7 @@ class TestAdminAddsEgressDenyRule:
         kw._context["cpe"].firewall.add_rule.side_effect = RuntimeError(
             "uci commit failed"
         )
-        self._patch_listener(monkeypatch)
+        self._patch_register_teardown(monkeypatch)
 
         with pytest.raises(RuntimeError, match="uci commit failed"):
             kw.admin_adds_egress_deny_rule("lan_client", "wan_blocked")

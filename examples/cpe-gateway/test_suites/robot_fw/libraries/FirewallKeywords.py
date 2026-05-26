@@ -4,11 +4,11 @@ Mirror of ``test_suites/pytest_fw/step_defs/firewall_steps.py``: same
 testprotocols-typed device access, same testoperations imports, same
 behaviour. The only structural difference is **teardown**: pytest-bdd
 uses ``yield`` mid-function, Robot uses listener-based LIFO
-registration via ``robotframework_vitro.listener.get_listener()
-.register_teardown(...)``. State-creating keywords register a static
-cleanup function immediately after the mutation; the VitroListener
-drains the stack at test end (idempotent via existence-check, real
-infrastructure errors propagate).
+registration via the module-level ``register_teardown`` function
+re-exported from ``robotframework_vitro``. State-creating keywords
+register a static cleanup function immediately after the mutation;
+the VitroListener drains the stack at test end (idempotent via
+existence-check, real infrastructure errors propagate).
 
 Vendor-specific concerns (UCI zone naming, prplOS console quirks) live
 inside the driver impls in ``vitro_plugins/cpe/cpe_plugin/devices/impls/``;
@@ -21,7 +21,7 @@ import datetime
 from typing import Any, cast
 
 from robot.api.deco import keyword
-from robotframework_vitro import get_device_manager
+from robotframework_vitro import get_device_manager, register_teardown
 from testoperations.firewall import reset_to_factory_default
 from testoperations.network_endpoint import wait_for_endpoint_ready
 from testprotocols.devices.client import LanClientDevice
@@ -37,18 +37,6 @@ _LOCATION_TO_PROTOCOL: dict[str, type] = {
 }
 
 ScenarioEndpoint = WanServerDevice | LanClientDevice
-
-
-def _get_listener():
-    """Lazy import for ``get_listener`` per the robotframework-vitro README.
-
-    Robot's library loader can pull this module before the listener's
-    own module is fully initialised — resolving ``get_listener`` at
-    call time instead of import time keeps that path safe.
-    """
-    from robotframework_vitro import get_listener
-
-    return get_listener()
 
 
 class FirewallKeywords:
@@ -286,10 +274,11 @@ class FirewallKeywords:
     ) -> None:
         """Add a TCP port forward via the Firewall capability; register teardown.
 
-        Cleanup is registered via ``VitroListener.register_teardown`` so
-        the LIFO stack drains it at test end. Idempotent via existence
-        check; real infrastructure failures (UCI commit, SSH loss) at
-        teardown time propagate instead of being swallowed.
+        Cleanup is registered via the module-level ``register_teardown``
+        (which forwards to the VitroListener's LIFO stack) so the stack
+        drains it at test end. Idempotent via existence check; real
+        infrastructure failures (UCI commit, SSH loss) at teardown time
+        propagate instead of being swallowed.
         """
         cpe = self._cpe()
         target = self._endpoint(target_role)
@@ -303,7 +292,7 @@ class FirewallKeywords:
         )
         cpe.firewall.add_port_mapping(mapping)
 
-        _get_listener().register_teardown(
+        register_teardown(
             f"Remove port forward {name!r} (if still present)",
             FirewallKeywords._cleanup_port_forward,
             cpe,
@@ -364,7 +353,7 @@ class FirewallKeywords:
         )
         cpe.firewall.add_rule("FORWARD", rule)
 
-        _get_listener().register_teardown(
+        register_teardown(
             f"Remove egress deny rule {rule_name!r} (if still present)",
             FirewallKeywords._cleanup_egress_deny_rule,
             cpe,
