@@ -164,15 +164,21 @@ class FirewallKeywords:
 
     @keyword("Probes The CPE's WAN IP On Port")
     def probes_cpe_wan_port(self, role: str, port: int) -> None:
-        """Default-timeout TCP probe from *role* against the CPE's WAN IP:port."""
-        self._probe_cpe_wan(role, int(port), timeout=None)
+        """Default-timeout TCP probe from *role* against the CPE's WAN IP:port.
+
+        ``port`` arrives as an ``int`` — Robot 3.1+ type-converts
+        arguments from the Python type hint before the keyword runs,
+        so no explicit cast is needed inside the body. Same applies to
+        every other ``int``-typed argument in this library.
+        """
+        self._probe_cpe_wan(role, port, timeout=None)
 
     @keyword("Probes The CPE's WAN IP On Port Within Seconds")
     def probes_cpe_wan_port_within_seconds(
         self, role: str, port: int, timeout: int
     ) -> None:
         """Explicit-timeout TCP probe variant for impaired-path scenarios."""
-        self._probe_cpe_wan(role, int(port), timeout=int(timeout))
+        self._probe_cpe_wan(role, port, timeout=timeout)
 
     @keyword("CPE Denies The Connection")
     def cpe_denies_connection(self) -> None:
@@ -215,7 +221,7 @@ class FirewallKeywords:
         wan_ip = self._cpe().wan_endpoint.get_ipv4_addr()
         # Verify the target role is bound so the Then assertion is meaningful.
         self._require_role(target_role)
-        reachable = actor.http_client.curl(wan_ip, protocol="http", port=int(port))
+        reachable = actor.http_client.curl(wan_ip, protocol="http", port=port)
         ctx = self._ctx()
         ctx["last_http_target"] = target_role
         ctx["last_http_reachable"] = reachable
@@ -284,10 +290,10 @@ class FirewallKeywords:
 
         mapping = PortMapping(
             name=name,
-            external_port=int(ext_port),
+            external_port=ext_port,
             protocol="tcp",
             internal_host=target.data_plane_endpoint.get_ipv4_addr(),
-            internal_port=int(int_port),
+            internal_port=int_port,
         )
         cpe.firewall.add_port_mapping(mapping)
 
@@ -399,10 +405,10 @@ class FirewallKeywords:
         ``TimeoutError`` if recovery is not confirmed within *timeout*
         seconds.
         """
-        self._cpe().device_lifecycle.wait_for_boot(timeout_s=int(timeout))
+        self._cpe().device_lifecycle.wait_for_boot(timeout_s=timeout)
 
     @keyword("Recovers Its LAN Network Connectivity Within Seconds")
     def recovers_lan_connectivity_within_seconds(self, role: str, timeout: int) -> None:
         """Poll *role*'s data-plane endpoint until non-empty IPv4 (DHCP recovery)."""
         actor = self._endpoint(role)
-        wait_for_endpoint_ready(actor.data_plane_endpoint, timeout_s=int(timeout))
+        wait_for_endpoint_ready(actor.data_plane_endpoint, timeout_s=timeout)
