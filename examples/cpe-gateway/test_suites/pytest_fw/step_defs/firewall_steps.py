@@ -426,3 +426,32 @@ def admin_removes_egress_deny_rule(
     """Removes the egress-deny rule named ``deny_<role>_to_<target_role>``."""
     cpe = get_cpe(vt_context)
     cpe.firewall.remove_rule("FORWARD", _egress_deny_rule_name(role, target_role))
+
+
+# ============================================================================
+# Reboot lifecycle steps (UC-CPE-FW-05)
+# ============================================================================
+
+
+@when("the operator reboots the CPE")
+def operator_reboots_the_cpe(vt_context: Any) -> None:
+    """Issue a reboot via the ``DeviceLifecycle`` capability.
+
+    The impl captures a wall-clock baseline *before* issuing the reboot
+    command; the matching "returns to service within N seconds" step
+    asserts via the ACS that ``last_boot_time`` is strictly later than
+    that baseline, so a stale ACS record from before the reboot can't
+    masquerade as success.
+    """
+    get_cpe(vt_context).device_lifecycle.reset()
+
+
+@then(parsers.parse("the CPE returns to service within {timeout:d} seconds"))
+def cpe_returns_to_service_within(timeout: int, vt_context: Any) -> None:
+    """Block until the ACS sees a post-reboot Boot Inform, within *timeout*.
+
+    Raises ``TimeoutError`` if no fresh Boot Inform arrives in time —
+    that fails the scenario explicitly per the UC's "no silent hang"
+    minimal guarantee.
+    """
+    get_cpe(vt_context).device_lifecycle.wait_for_boot(timeout_s=timeout)

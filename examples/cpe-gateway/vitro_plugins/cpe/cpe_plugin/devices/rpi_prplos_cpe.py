@@ -33,7 +33,6 @@ from __future__ import annotations
 import logging
 import time
 from argparse import Namespace
-from datetime import datetime, timezone
 from typing import Any, ClassVar
 
 from vitro import hookimpl
@@ -44,26 +43,17 @@ from vitro.libraries.vitro_pexpect import VitroPexpect
 from ._connect import close_console, open_console
 from .impls.cpe_tr069 import IcwmpdTr069Client
 from .impls.endpoints import IpInterfaceEndpoint
+from .impls.lifecycle import AcsRebootDeviceLifecycle
 from .impls.linux_net import LinuxIpInterfaceImpl
 from .impls.network_probe import NcNetworkProbeImpl
 from .impls.uci import UciFirewall, UciFirewallZones
 
 logger = logging.getLogger(__name__)
 
-# Minimum wait after a reboot before we even start polling — gives the
-# CPE time to actually start shutting down. We don't need it to be the
-# full boot cycle (~60-90s) because the real freshness check is the
-# _lastBoot comparison against the pre-reboot baseline; the settle is
-# just an optimisation to skip useless early polls.
+# Settle-and-sleep budget used by the no-ACS fallback path in
+# ``vitro_device_boot``. The ACS-backed path delegates to the
+# DeviceLifecycle impl (impls/lifecycle.py) for its own timeouts.
 _REBOOT_SETTLE_S: int = 15
-
-# Total budget for the CPE to send its post-reboot Boot Inform. Composed
-# of: (a) CPE shutdown + boot to userspace (~30-60s for prplOS), (b)
-# network up + DHCP lease on WAN (~5-15s), (c) iCWMPD init + first
-# Inform (~10-20s). The 240s ceiling matches a defensible production
-# SLO and gives slack for a slow boot.
-_ACS_REG_TIMEOUT_S: int = 240
-_ACS_REG_POLL_S: int = 5
 
 
 class _NotImplementedStub:
@@ -139,10 +129,16 @@ class RpiPrplosCpe(VitroDevice):
         self.cli.tr069_client = IcwmpdTr069Client(self)
         self.cli.ip_interface = LinuxIpInterfaceImpl(self)
         self.cli.network_probe = NcNetworkProbeImpl(self)
+        self.cli.device_lifecycle = AcsRebootDeviceLifecycle(self)
         # NetworkEndpoints are backed by live IpInterface lookups so a
         # WAN address learned via DHCP after boot is always current.
         self.cli.wan_endpoint = IpInterfaceEndpoint(self, self._wan_iface)
         self.cli.lan_endpoint = IpInterfaceEndpoint(self, self._lan_iface)
+
+        # ACS reference cached at boot time so the lifecycle impl can
+        # poll for post-reboot Boot Informs without needing access to
+        # device_manager at step time.
+        self._acs: Any = None
 
         # Root aliases
         self.firewall = self.cli.firewall
@@ -152,7 +148,6 @@ class RpiPrplosCpe(VitroDevice):
 
         # CpeDevice archetype stubs (out of v1 scope).
         self.cli.device_management = _NotImplementedStub("device_management")
-        self.cli.device_lifecycle = _NotImplementedStub("device_lifecycle")
         self.cli.hw_console = _NotImplementedStub("hw_console")
         self.cli.wifi_radio = _NotImplementedStub("wifi_radio")
         self.cli.wifi_bss = _NotImplementedStub("wifi_bss")
@@ -213,35 +208,26 @@ class RpiPrplosCpe(VitroDevice):
         )
         logger.info("%s booted (console open via picocom)", self.device_name)
 
-        # Cache the CPE id BEFORE the reboot — the console may not be
-        # responsive immediately after the reboot is issued, and we need
-        # the id for the post-reboot re-registration poll.
+        # Cache the CPE id and ACS reference for the lifecycle impl —
+        # the console may not be responsive immediately after the reboot
+        # is issued, so we resolve both upfront. ACS may legitimately
+        # be absent in live-demo / minimal configs.
         cpe_id = self.tr069_client.get_id()
         logger.info("%s: CPE id from CWMP config = %s", self.device_name, cpe_id)
-
-        # Look up the ACS — may be absent (live-demo / minimal config).
         try:
             from testprotocols.devices.infra import AcsDevice
 
-            acs = device_manager.get_device_by_type(AcsDevice)
+            self._acs = device_manager.get_device_by_type(AcsDevice)
         except DeviceNotFoundError:
-            acs = None
+            self._acs = None
 
         logger.warning(
             "%s: full-boot mode — issuing reboot to ensure clean post-reboot state",
             self.device_name,
         )
-        # Capture the wall-clock moment we issued the reboot. Any later
-        # check that wants to confirm the reboot happened compares this
-        # timestamp against an ACS-side post-reboot signal (last_boot_time,
-        # see _wait_for_post_reboot_inform). Using a local timestamp
-        # instead of a pre-reboot ACS read avoids: (a) an extra round-trip,
-        # (b) a fallback path for "what if the ACS had no prior record",
-        # (c) any assumption that we *can* query the ACS before reboot.
-        reboot_issued_at = datetime.now(timezone.utc)
-        self._console.execute_command("reboot")
+        self.cli.device_lifecycle.reset()
 
-        if acs is None:
+        if self._acs is None:
             logger.warning(
                 "%s: no ACS in inventory; sleeping %ds to let the reboot complete, "
                 "then returning. Scenarios that need ACS state will fail explicitly.",
@@ -251,7 +237,7 @@ class RpiPrplosCpe(VitroDevice):
             time.sleep(_REBOOT_SETTLE_S + 60)
             return
 
-        self._wait_for_post_reboot_inform(acs, cpe_id, reboot_issued_at)
+        self.cli.device_lifecycle.wait_for_boot()
 
     @hookimpl(tryfirst=True)
     def vitro_skip_boot(self, config, cmdline_args, device_manager) -> None:
@@ -267,68 +253,6 @@ class RpiPrplosCpe(VitroDevice):
         logger.info(
             "%s skip-boot (console open; no reboot/registration check)",
             self.device_name,
-        )
-
-    def _wait_for_post_reboot_inform(
-        self,
-        acs,
-        cpe_id: str,
-        reboot_issued_at: datetime,
-    ) -> None:
-        """Poll the ACS until a post-reboot Boot Inform from the CPE has landed.
-
-        ``reboot_issued_at`` is the wall-clock moment we sent the
-        ``reboot`` command to the CPE. We declare re-registration only
-        when ``get_cpe_connection_status(cpe_id).last_boot_time`` is
-        later than that timestamp — that's the unambiguous signal that
-        a Boot Inform arrived AFTER the reboot we issued, not just the
-        stale pre-reboot record the ACS keeps indefinitely.
-
-        Using a local wall-clock baseline (rather than a pre-reboot
-        ACS read of ``_lastBoot``) means: no extra ACS round-trip
-        before the reboot, no fallback path for "what if the ACS had
-        no prior record of this CPE", and the same check works whether
-        the CPE has informed the ACS before or not.
-        """
-        logger.info(
-            "%s: rebooted at %s; sleeping %ds before polling ACS",
-            self.device_name,
-            reboot_issued_at.isoformat(timespec="seconds"),
-            _REBOOT_SETTLE_S,
-        )
-        time.sleep(_REBOOT_SETTLE_S)
-
-        started = time.monotonic()
-        deadline = started + _ACS_REG_TIMEOUT_S - _REBOOT_SETTLE_S
-        while time.monotonic() < deadline:
-            try:
-                status = acs.tr069_server.get_cpe_connection_status(cpe_id)
-            except Exception as exc:  # noqa: BLE001
-                logger.debug(
-                    "%s: get_cpe_connection_status raised %s",
-                    self.device_name,
-                    exc,
-                )
-                time.sleep(_ACS_REG_POLL_S)
-                continue
-
-            if status.last_boot_time and status.last_boot_time > reboot_issued_at:
-                logger.info(
-                    "%s: re-registered with ACS as %s (~%.0fs post-reboot; "
-                    "last_boot_time=%s > reboot_issued_at=%s)",
-                    self.device_name,
-                    cpe_id,
-                    _REBOOT_SETTLE_S + (time.monotonic() - started),
-                    status.last_boot_time.isoformat(timespec="seconds"),
-                    reboot_issued_at.isoformat(timespec="seconds"),
-                )
-                self._activate_console_post_reboot()
-                return
-            time.sleep(_ACS_REG_POLL_S)
-        raise TimeoutError(
-            f"{self.device_name}: CPE did not send a post-reboot Boot Inform "
-            f"to the ACS (no last_boot_time > {reboot_issued_at.isoformat()}) "
-            f"within {_ACS_REG_TIMEOUT_S}s"
         )
 
     def _activate_console_post_reboot(self) -> None:

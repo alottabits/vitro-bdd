@@ -9,6 +9,7 @@ wait) is covered by later tests in Tasks 16–20.
 
 from argparse import Namespace
 
+import pytest
 from testprotocols.devices.cpe import CpeDevice
 
 
@@ -64,6 +65,7 @@ def test_cpe_driver_exposes_firewall_directly_not_via_routes():
 
     assert isinstance(driver.firewall, UciFirewall)
 
+
 # ---------------------------------------------------------------------------
 # Task 20: vitro_device_boot — wait-for-ACS-registration + reboot-if-stale
 # ---------------------------------------------------------------------------
@@ -100,6 +102,7 @@ def _booted_driver(cpe_id: str = "00E04C-RPi4prplOS-1000000045048244"):
 def _status(last_boot=None, online=True):
     """Build a CpeConnectionStatus with the only field we care about set."""
     from testprotocols.models.tr069 import CpeConnectionStatus
+
     return CpeConnectionStatus(online=online, last_boot_time=last_boot)
 
 
@@ -127,8 +130,7 @@ def test_boot_hook_reboots_even_without_acs(monkeypatch):
 
     assert driver._console is console
     reboot_calls = [
-        c for c in console.execute_command.call_args_list
-        if c.args[0] == "reboot"
+        c for c in console.execute_command.call_args_list if c.args[0] == "reboot"
     ]
     assert len(reboot_calls) == 1
 
@@ -140,23 +142,27 @@ def test_boot_hook_waits_until_lastBoot_is_after_reboot_timestamp(monkeypatch):
     from datetime import datetime, timedelta, timezone
     from unittest.mock import MagicMock, patch
     from cpe_plugin.devices import rpi_prplos_cpe
+    from cpe_plugin.devices.impls import lifecycle
 
     driver, console = _booted_driver()
 
     # Freeze the "reboot issued at" timestamp so we control the comparison.
+    # The baseline is now captured inside the lifecycle impl, so patch
+    # ``lifecycle.datetime`` (not the driver module).
     fixed_now = datetime(2026, 5, 18, 15, 32, 0, tzinfo=timezone.utc)
     monkeypatch.setattr(
-        rpi_prplos_cpe, "datetime",
+        lifecycle,
+        "datetime",
         type("FakeDT", (), {"now": staticmethod(lambda *_a, **_k: fixed_now)}),
     )
 
-    pre_reboot  = fixed_now - timedelta(minutes=30)  # stale
+    pre_reboot = fixed_now - timedelta(minutes=30)  # stale
     post_reboot = fixed_now + timedelta(seconds=70)  # fresh — after the reboot moment
 
     acs = MagicMock()
     acs.tr069_server.get_cpe_connection_status.side_effect = [
-        _status(last_boot=pre_reboot),   # first poll — still stale
-        _status(last_boot=pre_reboot),   # second poll — still stale
+        _status(last_boot=pre_reboot),  # first poll — still stale
+        _status(last_boot=pre_reboot),  # second poll — still stale
         _status(last_boot=post_reboot),  # third poll — fresh Boot Inform
     ]
     device_manager = MagicMock()
@@ -173,8 +179,7 @@ def test_boot_hook_waits_until_lastBoot_is_after_reboot_timestamp(monkeypatch):
         )
 
     reboot_calls = [
-        c for c in console.execute_command.call_args_list
-        if c.args[0] == "reboot"
+        c for c in console.execute_command.call_args_list if c.args[0] == "reboot"
     ]
     assert len(reboot_calls) == 1
     # No pre-reboot baseline read — just 3 polls
@@ -188,12 +193,14 @@ def test_boot_hook_does_not_declare_success_against_stale_record(monkeypatch):
     from datetime import datetime, timedelta, timezone
     from unittest.mock import MagicMock, patch
     from cpe_plugin.devices import rpi_prplos_cpe
+    from cpe_plugin.devices.impls import lifecycle
 
     driver, console = _booted_driver()
 
     fixed_now = datetime(2026, 5, 18, 15, 32, 0, tzinfo=timezone.utc)
     monkeypatch.setattr(
-        rpi_prplos_cpe, "datetime",
+        lifecycle,
+        "datetime",
         type("FakeDT", (), {"now": staticmethod(lambda *_a, **_k: fixed_now)}),
     )
 
@@ -205,9 +212,9 @@ def test_boot_hook_does_not_declare_success_against_stale_record(monkeypatch):
     device_manager.get_device_by_type.return_value = acs
 
     monkeypatch.setattr(rpi_prplos_cpe.time, "sleep", lambda *_a, **_k: None)
-    monkeypatch.setattr(rpi_prplos_cpe, "_REBOOT_SETTLE_S", 0.0)
-    monkeypatch.setattr(rpi_prplos_cpe, "_ACS_REG_TIMEOUT_S", 0.05)
-    monkeypatch.setattr(rpi_prplos_cpe, "_ACS_REG_POLL_S", 0.005)
+    monkeypatch.setattr(lifecycle, "_REBOOT_SETTLE_S", 0.0)
+    monkeypatch.setattr(lifecycle, "_DEFAULT_WAIT_TIMEOUT_S", 0.05)
+    monkeypatch.setattr(lifecycle, "_ACS_REG_POLL_S", 0.005)
 
     with patch.object(rpi_prplos_cpe, "open_console", return_value=console):
         driver._console = None
@@ -226,12 +233,14 @@ def test_boot_hook_activates_console_after_successful_reboot(monkeypatch):
     from datetime import datetime, timedelta, timezone
     from unittest.mock import MagicMock, patch
     from cpe_plugin.devices import rpi_prplos_cpe
+    from cpe_plugin.devices.impls import lifecycle
 
     driver, console = _booted_driver()
 
     fixed_now = datetime(2026, 5, 18, 16, 0, 0, tzinfo=timezone.utc)
     monkeypatch.setattr(
-        rpi_prplos_cpe, "datetime",
+        lifecycle,
+        "datetime",
         type("FakeDT", (), {"now": staticmethod(lambda *_a, **_k: fixed_now)}),
     )
 
@@ -263,8 +272,7 @@ def test_boot_hook_activates_console_after_successful_reboot(monkeypatch):
     assert console.expect.called
     # And it re-applied the lost terminal settings
     stty_calls = [
-        c for c in console.execute_command.call_args_list
-        if "stty" in c.args[0]
+        c for c in console.execute_command.call_args_list if "stty" in c.args[0]
     ]
     assert len(stty_calls) >= 1, "boot hook should re-apply stty after reboot"
 
@@ -277,21 +285,23 @@ def test_boot_hook_works_for_first_time_cpe_without_prior_record(monkeypatch):
     from datetime import datetime, timedelta, timezone
     from unittest.mock import MagicMock, patch
     from cpe_plugin.devices import rpi_prplos_cpe
+    from cpe_plugin.devices.impls import lifecycle
 
     driver, console = _booted_driver()
 
     fixed_now = datetime(2026, 5, 18, 15, 32, 0, tzinfo=timezone.utc)
     monkeypatch.setattr(
-        rpi_prplos_cpe, "datetime",
+        lifecycle,
+        "datetime",
         type("FakeDT", (), {"now": staticmethod(lambda *_a, **_k: fixed_now)}),
     )
     post_reboot = fixed_now + timedelta(seconds=60)
 
     acs = MagicMock()
     acs.tr069_server.get_cpe_connection_status.side_effect = [
-        _status(last_boot=None),           # first poll — never informed before
-        _status(last_boot=None),           # second poll — still hasn't
-        _status(last_boot=post_reboot),    # third poll — first ever Boot Inform
+        _status(last_boot=None),  # first poll — never informed before
+        _status(last_boot=None),  # second poll — still hasn't
+        _status(last_boot=post_reboot),  # third poll — first ever Boot Inform
     ]
     device_manager = MagicMock()
     device_manager.get_device_by_type.return_value = acs
@@ -328,6 +338,3 @@ def test_skip_boot_hook_does_not_query_acs():
 
     device_manager.get_device_by_type.assert_not_called()
     assert console.execute_command.call_count == 0
-
-
-import pytest  # placed at the bottom to keep early test definitions clean

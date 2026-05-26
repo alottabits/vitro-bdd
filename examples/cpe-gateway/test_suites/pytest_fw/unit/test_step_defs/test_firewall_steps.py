@@ -20,12 +20,14 @@ from step_defs.firewall_steps import (
     admin_removes_egress_deny_rule,
     cpe_denies_connection,
     cpe_factory_default_state,
+    cpe_returns_to_service_within,
     discover_devices_by_location,
     get_cpe,
     get_device_by_role,
     get_endpoint_by_role,
     operator_adds_port_forward,
     operator_removes_port_forward,
+    operator_reboots_the_cpe,
     role_http_gets_target,
     role_http_gets_target_via_cpe_wan,
     role_probes_cpe_wan_port,
@@ -729,3 +731,59 @@ class TestAdminRemovesEgressDenyRule:
 
         with pytest.raises(RuntimeError, match="no such rule"):
             admin_removes_egress_deny_rule("lan_client", "wan_blocked", ctx)
+
+
+# ============================================================================
+# operator_reboots_the_cpe / cpe_returns_to_service_within
+# ============================================================================
+
+
+class TestOperatorRebootsTheCpe:
+    def test_calls_device_lifecycle_reset(self):
+        cpe = MagicMock()
+        ctx = SimpleNamespace(cpe=cpe)
+
+        operator_reboots_the_cpe(ctx)
+
+        cpe.device_lifecycle.reset.assert_called_once_with()
+
+    def test_propagates_reset_failure(self):
+        cpe = MagicMock()
+        cpe.device_lifecycle.reset.side_effect = RuntimeError("console lost")
+        ctx = SimpleNamespace(cpe=cpe)
+
+        with pytest.raises(RuntimeError, match="console lost"):
+            operator_reboots_the_cpe(ctx)
+
+    def test_raises_when_cpe_unbound(self):
+        ctx = SimpleNamespace()
+        with pytest.raises(ValueError, match="cpe"):
+            operator_reboots_the_cpe(ctx)
+
+
+class TestCpeReturnsToServiceWithin:
+    def test_calls_wait_for_boot_with_timeout(self):
+        cpe = MagicMock()
+        ctx = SimpleNamespace(cpe=cpe)
+
+        cpe_returns_to_service_within(120, ctx)
+
+        cpe.device_lifecycle.wait_for_boot.assert_called_once_with(timeout_s=120)
+
+    def test_propagates_timeout_error_from_wait(self):
+        cpe = MagicMock()
+        cpe.device_lifecycle.wait_for_boot.side_effect = TimeoutError(
+            "no post-reboot Boot Inform"
+        )
+        ctx = SimpleNamespace(cpe=cpe)
+
+        with pytest.raises(TimeoutError, match="post-reboot Boot Inform"):
+            cpe_returns_to_service_within(120, ctx)
+
+    def test_passes_through_arbitrary_timeout(self):
+        cpe = MagicMock()
+        ctx = SimpleNamespace(cpe=cpe)
+
+        cpe_returns_to_service_within(30, ctx)
+
+        cpe.device_lifecycle.wait_for_boot.assert_called_once_with(timeout_s=30)
