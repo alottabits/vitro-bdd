@@ -22,11 +22,16 @@ from step_defs.firewall_steps import (
     get_cpe,
     get_device_by_role,
     get_endpoint_by_role,
+    operator_adds_port_forward,
+    operator_removes_port_forward,
     role_http_gets_target,
+    role_http_gets_target_via_cpe_wan,
     role_probes_cpe_wan_port,
     role_probes_cpe_wan_port_within,
+    target_is_not_reachable,
     target_is_reachable,
 )
+from testprotocols.models.firewall import PortMapping
 
 
 # ============================================================================
@@ -368,3 +373,168 @@ class TestTargetIsReachable:
 
         with pytest.raises(AssertionError, match="No prior HTTP GET"):
             target_is_reachable("wan_server", ctx)
+
+
+# ============================================================================
+# target_is_not_reachable
+# ============================================================================
+
+
+class TestTargetIsNotReachable:
+    def test_passes_when_last_get_unreachable(self):
+        ctx = SimpleNamespace(last_http_target="lan_server", last_http_reachable=False)
+        target_is_not_reachable("lan_server", ctx)  # no raise
+
+    def test_fails_when_last_get_reached(self):
+        ctx = SimpleNamespace(last_http_target="lan_server", last_http_reachable=True)
+
+        with pytest.raises(AssertionError, match="reachable=True"):
+            target_is_not_reachable("lan_server", ctx)
+
+    def test_fails_when_target_role_differs(self):
+        ctx = SimpleNamespace(last_http_target="wan_server", last_http_reachable=False)
+
+        with pytest.raises(AssertionError, match="not 'lan_server'"):
+            target_is_not_reachable("lan_server", ctx)
+
+    def test_fails_when_no_prior_get(self):
+        ctx = SimpleNamespace()
+
+        with pytest.raises(AssertionError, match="No prior HTTP GET"):
+            target_is_not_reachable("lan_server", ctx)
+
+
+# ============================================================================
+# operator_adds_port_forward
+# ============================================================================
+
+
+def _ctx_with_cpe_and_target(target_ipv4: str = "192.168.1.10") -> tuple[Any, Any, Any]:
+    cpe = MagicMock()
+    target = MagicMock()
+    target.data_plane_endpoint.get_ipv4_addr.return_value = target_ipv4
+    ctx = SimpleNamespace(cpe=cpe, lan_server=target)
+    return ctx, cpe, target
+
+
+class TestOperatorAddsPortForward:
+    def test_adds_mapping_with_resolved_internal_host(self):
+        ctx, cpe, _ = _ctx_with_cpe_and_target("192.168.1.10")
+
+        gen = operator_adds_port_forward("lan_http", 80, "lan_server", 80, ctx)
+        next(gen)  # advance through add into yield
+
+        mapping = cpe.firewall.add_port_mapping.call_args.args[0]
+        assert isinstance(mapping, PortMapping)
+        assert mapping.name == "lan_http"
+        assert mapping.external_port == 80
+        assert mapping.protocol == "tcp"
+        assert mapping.internal_host == "192.168.1.10"
+        assert mapping.internal_port == 80
+
+    def test_teardown_removes_port_mapping(self):
+        ctx, cpe, _ = _ctx_with_cpe_and_target()
+
+        gen = operator_adds_port_forward("lan_http", 80, "lan_server", 80, ctx)
+        next(gen)
+        cpe.firewall.remove_port_mapping.reset_mock()
+
+        with pytest.raises(StopIteration):
+            next(gen)
+
+        cpe.firewall.remove_port_mapping.assert_called_once_with("lan_http")
+
+    def test_teardown_swallows_already_removed(self):
+        ctx, cpe, _ = _ctx_with_cpe_and_target()
+        gen = operator_adds_port_forward("lan_http", 80, "lan_server", 80, ctx)
+        next(gen)
+        cpe.firewall.remove_port_mapping.side_effect = RuntimeError("no such mapping")
+
+        with pytest.raises(StopIteration):
+            next(gen)  # idempotent — no exception propagates
+
+    def test_propagates_add_failure(self):
+        ctx, cpe, _ = _ctx_with_cpe_and_target()
+        cpe.firewall.add_port_mapping.side_effect = RuntimeError("uci commit failed")
+
+        gen = operator_adds_port_forward("lan_http", 80, "lan_server", 80, ctx)
+        with pytest.raises(RuntimeError, match="uci commit failed"):
+            next(gen)
+
+    def test_supports_asymmetric_ports(self):
+        ctx, cpe, _ = _ctx_with_cpe_and_target()
+
+        gen = operator_adds_port_forward("lan_http_wrong", 8080, "lan_server", 80, ctx)
+        next(gen)
+
+        mapping = cpe.firewall.add_port_mapping.call_args.args[0]
+        assert mapping.external_port == 8080
+        assert mapping.internal_port == 80
+
+
+# ============================================================================
+# operator_removes_port_forward
+# ============================================================================
+
+
+class TestOperatorRemovesPortForward:
+    def test_calls_remove_with_given_name(self):
+        cpe = MagicMock()
+        ctx = SimpleNamespace(cpe=cpe)
+
+        operator_removes_port_forward("lan_http", ctx)
+
+        cpe.firewall.remove_port_mapping.assert_called_once_with("lan_http")
+
+    def test_propagates_remove_failure(self):
+        cpe = MagicMock()
+        cpe.firewall.remove_port_mapping.side_effect = RuntimeError("no such mapping")
+        ctx = SimpleNamespace(cpe=cpe)
+
+        with pytest.raises(RuntimeError, match="no such mapping"):
+            operator_removes_port_forward("missing", ctx)
+
+
+# ============================================================================
+# role_http_gets_target_via_cpe_wan
+# ============================================================================
+
+
+class TestRoleHttpGetsTargetViaCpeWan:
+    def _ctx(self, reachable: bool) -> tuple[Any, Any, Any]:
+        actor = MagicMock()
+        actor.http_client.curl.return_value = reachable
+        target = MagicMock()
+        target.device_name = "lan"
+        cpe = MagicMock()
+        cpe.wan_endpoint.get_ipv4_addr.return_value = "10.1.1.22"
+        ctx = SimpleNamespace(wan_client=actor, lan_server=target, cpe=cpe)
+        return actor, cpe, ctx
+
+    def test_curls_cpe_wan_ip_with_port(self):
+        actor, cpe, ctx = self._ctx(reachable=True)
+
+        role_http_gets_target_via_cpe_wan("wan_client", "lan_server", 80, ctx)
+
+        cpe.wan_endpoint.get_ipv4_addr.assert_called_once_with()
+        actor.http_client.curl.assert_called_once_with(
+            "10.1.1.22", protocol="http", port=80
+        )
+        assert ctx.last_http_target == "lan_server"
+        assert ctx.last_http_reachable is True
+
+    def test_records_unreachable(self):
+        actor, _, ctx = self._ctx(reachable=False)
+
+        role_http_gets_target_via_cpe_wan("wan_client", "lan_server", 80, ctx)
+
+        assert ctx.last_http_reachable is False
+
+    def test_raises_when_target_role_unbound(self):
+        actor = MagicMock()
+        cpe = MagicMock()
+        cpe.wan_endpoint.get_ipv4_addr.return_value = "10.1.1.22"
+        ctx = SimpleNamespace(wan_client=actor, cpe=cpe)  # no lan_server!
+
+        with pytest.raises(ValueError, match="lan_server"):
+            role_http_gets_target_via_cpe_wan("wan_client", "lan_server", 80, ctx)

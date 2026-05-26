@@ -33,7 +33,7 @@ class InventoryDataPlaneEndpoint:
     """NetworkEndpoint backed by static inventory metadata.
 
     Used for endpoints with a pre-assigned, well-known data-plane
-    address (the WAN/LAN container fixtures with ``ipv4_addr`` in
+    address (the WAN container fixtures with ``ipv4_addr`` in
     inventory). Falls back to ``ipaddr`` if no data-plane address is
     declared, so containers that only have a management address still
     advertise *something* concrete.
@@ -50,3 +50,14 @@ class InventoryDataPlaneEndpoint:
                 f"{self._device.device_name}: no ipv4_addr or ipaddr in inventory"
             )
         return str(ip)
+
+
+class LiveInterfaceDataPlaneEndpoint(IpInterfaceEndpoint):
+    """NetworkEndpoint resolved via a live ``IpInterface`` query.
+
+    Used for endpoints whose data-plane address is DHCP-assigned at
+    runtime — typically the LAN container, which gets its address from
+    the CPE's DHCP server on the br-lan bridge. The interface name
+    (commonly ``eth0`` for Docker containers) is supplied at
+    construction time.
+    """

@@ -137,11 +137,43 @@ def test_list_rules_parses_uci_show_output():
 
 
 def test_list_rules_returns_empty_list_when_no_rules():
-    device, fw = _fw(
-        "firewall.cfg100=defaults\n"
-        "firewall.cfg100.input='ACCEPT'\n"
-    )
+    device, fw = _fw("firewall.cfg100=defaults\nfirewall.cfg100.input='ACCEPT'\n")
     assert fw.list_rules("wan-lan") == []
+
+
+def test_list_rules_parses_anonymous_rule_sections():
+    """Live prplOS emits anonymous ``@rule[N]`` sections; the parser must
+    accept that form alongside the named ``cfgNNN`` form."""
+    device, fw = _fw(
+        "firewall.@rule[0]=rule\n"
+        "firewall.@rule[0].name='Allow-DHCP-Renew'\n"
+        "firewall.@rule[0].src='wan'\n"
+        "firewall.@rule[0].proto='udp'\n"
+        "firewall.@rule[0].dest_port='68'\n"
+        "firewall.@rule[0].target='ACCEPT'\n"
+        "firewall.@rule[1]=rule\n"
+        "firewall.@rule[1].name='Allow-Ping'\n"
+        "firewall.@rule[1].target='ACCEPT'\n"
+    )
+    rules = fw.list_rules("wan")
+    names = sorted(r.name for r in rules)
+    assert names == ["Allow-DHCP-Renew", "Allow-Ping"]
+
+
+def test_remove_rule_resolves_anonymous_section_name():
+    """``remove_rule`` must locate ``@rule[3]`` by its ``.name`` attribute
+    and issue ``uci delete firewall.@rule[3]``."""
+    device, fw = _fw(
+        "firewall.@rule[3]=rule\n"
+        "firewall.@rule[3].name='block-foo'\n"
+        "firewall.@rule[3].target='DROP'\n"
+    )
+    fw.remove_rule("wan-lan", "block-foo")
+
+    cmds = [c.args[0] for c in device.execute_command.call_args_list]
+    assert any("uci delete firewall.@rule[3]" in c for c in cmds), (
+        f"expected anonymous-section delete; got commands: {cmds!r}"
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -171,12 +203,14 @@ def test_get_rule_raises_keyerror_when_missing():
 
 
 def test_remove_rule_deletes_by_section_name():
-    device, fw = _fw([
-        "firewall.cfg032=rule\nfirewall.cfg032.name='block-foo'\n",  # uci show
-        "",  # uci delete
-        "",  # uci commit
-        "",  # fw4 reload
-    ])
+    device, fw = _fw(
+        [
+            "firewall.cfg032=rule\nfirewall.cfg032.name='block-foo'\n",  # uci show
+            "",  # uci delete
+            "",  # uci commit
+            "",  # fw4 reload
+        ]
+    )
     fw.remove_rule("wan-lan", "block-foo")
 
     cmds = _cmds(device)
@@ -186,9 +220,7 @@ def test_remove_rule_deletes_by_section_name():
 
 
 def test_remove_rule_raises_keyerror_when_missing():
-    device, fw = _fw(
-        "firewall.cfg001=rule\nfirewall.cfg001.name='other'\n"
-    )
+    device, fw = _fw("firewall.cfg001=rule\nfirewall.cfg001.name='other'\n")
     with pytest.raises(KeyError):
         fw.remove_rule("wan-lan", "missing")
 
@@ -199,16 +231,23 @@ def test_flush_chain_removes_every_rule_in_chain():
     a side_effect sequence is awkward; verify the high-level contract
     by patching remove_rule and asserting the loop."""
     from unittest.mock import patch
+
     device, fw = _fw()
     rules = [
-        _rule(name="a"), _rule(name="b"), _rule(name="c"),
+        _rule(name="a"),
+        _rule(name="b"),
+        _rule(name="c"),
     ]
-    with patch.object(fw, "list_rules", return_value=rules), \
-         patch.object(fw, "remove_rule") as mock_remove:
+    with (
+        patch.object(fw, "list_rules", return_value=rules),
+        patch.object(fw, "remove_rule") as mock_remove,
+    ):
         fw.flush_chain("wan-lan")
 
     assert [c.args for c in mock_remove.call_args_list] == [
-        ("wan-lan", "a"), ("wan-lan", "b"), ("wan-lan", "c"),
+        ("wan-lan", "a"),
+        ("wan-lan", "b"),
+        ("wan-lan", "c"),
     ]
 
 
@@ -230,7 +269,10 @@ def test_set_default_policy_writes_defaults_section():
 def test_get_default_policy_reads_defaults_section():
     device, fw = _fw("DROP\n")
     assert fw.get_default_policy("input") == "DROP"
-    assert device.execute_command.call_args.args[0] == "uci get firewall.@defaults[0].input"
+    assert (
+        device.execute_command.call_args.args[0]
+        == "uci get firewall.@defaults[0].input"
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -240,6 +282,7 @@ def test_get_default_policy_reads_defaults_section():
 
 def _port_mapping(**kw):
     from testprotocols.models.firewall import PortMapping
+
     base = dict(
         name="lan_http",
         external_port=80,
@@ -277,6 +320,44 @@ def test_add_port_mapping_omits_dest_port_when_equal_to_external():
     cmds = _cmds(device)
     assert "uci set firewall.@redirect[-1].src_dport='8080'" in cmds
     assert "uci set firewall.@redirect[-1].dest_port='80'" in cmds
+
+
+def test_list_port_mappings_parses_anonymous_redirect_sections():
+    """Live prplOS emits anonymous sections (``@redirect[0]`` etc.) — the parser
+    must accept the ``@name[N]`` form, not just named ``cfgNNN`` sections."""
+    device, fw = _fw(
+        "firewall.@redirect[0]=redirect\n"
+        "firewall.@redirect[0].name='lan_http'\n"
+        "firewall.@redirect[0].src='wan'\n"
+        "firewall.@redirect[0].src_dport='80'\n"
+        "firewall.@redirect[0].dest='lan'\n"
+        "firewall.@redirect[0].dest_ip='192.168.10.234'\n"
+        "firewall.@redirect[0].dest_port='80'\n"
+        "firewall.@redirect[0].proto='tcp'\n"
+        "firewall.@redirect[1]=redirect\n"
+        "firewall.@redirect[1].name='lan_ssh'\n"
+        "firewall.@redirect[1].src_dport='2222'\n"
+        "firewall.@redirect[1].dest_ip='192.168.10.234'\n"
+        "firewall.@redirect[1].dest_port='22'\n"
+        "firewall.@redirect[1].proto='tcp'\n"
+    )
+    mappings = fw.list_port_mappings()
+    names = sorted(m.name for m in mappings)
+    assert names == ["lan_http", "lan_ssh"]
+
+
+def test_remove_port_mapping_resolves_anonymous_section_name():
+    """``remove_port_mapping`` must locate ``@redirect[0]`` by its
+    ``.name`` attribute and issue ``uci delete firewall.@redirect[0]``."""
+    device, fw = _fw(
+        "firewall.@redirect[0]=redirect\nfirewall.@redirect[0].name='lan_http'\n"
+    )
+    fw.remove_port_mapping("lan_http")
+
+    cmds = [c.args[0] for c in device.execute_command.call_args_list]
+    assert any("uci delete firewall.@redirect[0]" in c for c in cmds), (
+        f"expected anonymous-section delete; got commands: {cmds!r}"
+    )
 
 
 def test_list_port_mappings_parses_redirect_sections():
@@ -326,12 +407,14 @@ def test_get_port_mapping_raises_keyerror_when_missing():
 
 
 def test_remove_port_mapping_deletes_by_section_name():
-    device, fw = _fw([
-        "firewall.cfg100=redirect\nfirewall.cfg100.name='lan_http'\n",  # uci show
-        "",  # uci delete
-        "",  # uci commit
-        "",  # fw4 reload
-    ])
+    device, fw = _fw(
+        [
+            "firewall.cfg100=redirect\nfirewall.cfg100.name='lan_http'\n",  # uci show
+            "",  # uci delete
+            "",  # uci commit
+            "",  # fw4 reload
+        ]
+    )
     fw.remove_port_mapping("lan_http")
 
     cmds = _cmds(device)
@@ -339,12 +422,14 @@ def test_remove_port_mapping_deletes_by_section_name():
 
 
 def test_set_port_mapping_enabled_toggles_enabled_field():
-    device, fw = _fw([
-        "firewall.cfg100=redirect\nfirewall.cfg100.name='lan_http'\n",  # uci show
-        "",  # uci set enabled=0
-        "",  # uci commit
-        "",  # fw4 reload
-    ])
+    device, fw = _fw(
+        [
+            "firewall.cfg100=redirect\nfirewall.cfg100.name='lan_http'\n",  # uci show
+            "",  # uci set enabled=0
+            "",  # uci commit
+            "",  # fw4 reload
+        ]
+    )
     fw.set_port_mapping_enabled("lan_http", False)
 
     cmds = _cmds(device)
@@ -352,10 +437,14 @@ def test_set_port_mapping_enabled_toggles_enabled_field():
 
 
 def test_set_port_mapping_enabled_writes_1_for_enable():
-    device, fw = _fw([
-        "firewall.cfg100=redirect\nfirewall.cfg100.name='lan_http'\n",
-        "", "", "",
-    ])
+    device, fw = _fw(
+        [
+            "firewall.cfg100=redirect\nfirewall.cfg100.name='lan_http'\n",
+            "",
+            "",
+            "",
+        ]
+    )
     fw.set_port_mapping_enabled("lan_http", True)
     cmds = _cmds(device)
     assert any("uci set firewall.cfg100.enabled='1'" in c for c in cmds)

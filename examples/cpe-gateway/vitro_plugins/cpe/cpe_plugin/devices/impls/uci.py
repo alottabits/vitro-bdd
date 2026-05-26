@@ -29,10 +29,10 @@ _CHAIN_SRC_DEST: dict[str, tuple[str, str]] = {
 
 # FirewallRule.action ↔ UCI target value.
 _ACTION_TO_UCI: dict[str, str] = {
-    "allow":  "ACCEPT",
-    "deny":   "DROP",
+    "allow": "ACCEPT",
+    "deny": "DROP",
     "reject": "REJECT",
-    "log":    "LOG",
+    "log": "LOG",
 }
 _UCI_TO_ACTION = {v: k for k, v in _ACTION_TO_UCI.items()}
 
@@ -51,7 +51,9 @@ class UciFirewall:
 
     # ---- internal helpers -------------------------------------------
     def _exec(self, cmd: str) -> str:
-        return self._device.execute_command(cmd)
+        # Strip carriage returns so multiline regexes anchored on ``$``
+        # match — the console returns CRLF line endings.
+        return self._device.execute_command(cmd).replace("\r", "")
 
     def _commit_and_reload(self) -> None:
         self._exec("uci commit firewall")
@@ -95,8 +97,13 @@ class UciFirewall:
         callers filter; revisit if a UC actually needs per-chain reads.
         """
         out = self._exec("uci show firewall")
-        section_re = re.compile(r"^firewall\.(\w+)=rule$", re.MULTILINE)
-        attrs_re   = re.compile(r"^firewall\.(\w+)\.(\w+)='([^']*)'$", re.MULTILINE)
+        # UCI section names can be named (``foo``) or anonymous
+        # (``@rule[0]``); the latter contains ``@``, ``[``, and ``]``
+        # which ``\w`` excludes. Match both forms explicitly.
+        section_re = re.compile(r"^firewall\.(@?\w+(?:\[\d+\])?)=rule$", re.MULTILINE)
+        attrs_re = re.compile(
+            r"^firewall\.(@?\w+(?:\[\d+\])?)\.(\w+)='([^']*)'$", re.MULTILINE
+        )
 
         sections = section_re.findall(out)
         attrs: dict[tuple[str, str], str] = {
@@ -125,7 +132,7 @@ class UciFirewall:
         """Find the section whose .name=='<name>' and `uci delete` it."""
         out = self._exec("uci show firewall")
         m = re.search(
-            rf"^firewall\.(\w+)\.name='{re.escape(name)}'$",
+            rf"^firewall\.(@?\w+(?:\[\d+\])?)\.name='{re.escape(name)}'$",
             out,
             re.MULTILINE,
         )
@@ -169,10 +176,14 @@ class UciFirewall:
         self._exec("uci add firewall redirect")
         self._exec(f"uci set firewall.@redirect[-1].name='{mapping.name}'")
         self._exec("uci set firewall.@redirect[-1].src='wan'")
-        self._exec(f"uci set firewall.@redirect[-1].src_dport='{mapping.external_port}'")
+        self._exec(
+            f"uci set firewall.@redirect[-1].src_dport='{mapping.external_port}'"
+        )
         self._exec("uci set firewall.@redirect[-1].dest='lan'")
         self._exec(f"uci set firewall.@redirect[-1].dest_ip='{mapping.internal_host}'")
-        self._exec(f"uci set firewall.@redirect[-1].dest_port='{mapping.internal_port}'")
+        self._exec(
+            f"uci set firewall.@redirect[-1].dest_port='{mapping.internal_port}'"
+        )
         if mapping.protocol:
             self._exec(f"uci set firewall.@redirect[-1].proto='{mapping.protocol}'")
         if not mapping.enabled:
@@ -181,8 +192,15 @@ class UciFirewall:
 
     def list_port_mappings(self) -> list[PortMapping]:
         out = self._exec("uci show firewall")
-        section_re = re.compile(r"^firewall\.(\w+)=redirect$", re.MULTILINE)
-        attrs_re   = re.compile(r"^firewall\.(\w+)\.(\w+)='([^']*)'$", re.MULTILINE)
+        # UCI section names can be named (``foo``) or anonymous
+        # (``@redirect[0]``); the latter contains ``@``, ``[``, and ``]``
+        # which ``\w`` excludes. Match both forms explicitly.
+        section_re = re.compile(
+            r"^firewall\.(@?\w+(?:\[\d+\])?)=redirect$", re.MULTILINE
+        )
+        attrs_re = re.compile(
+            r"^firewall\.(@?\w+(?:\[\d+\])?)\.(\w+)='([^']*)'$", re.MULTILINE
+        )
         sections = section_re.findall(out)
         attrs: dict[tuple[str, str], str] = {
             (s, k): v for s, k, v in attrs_re.findall(out)
@@ -215,7 +233,7 @@ class UciFirewall:
     def remove_port_mapping(self, name: str) -> None:
         out = self._exec("uci show firewall")
         m = re.search(
-            rf"^firewall\.(\w+)\.name='{re.escape(name)}'$",
+            rf"^firewall\.(@?\w+(?:\[\d+\])?)\.name='{re.escape(name)}'$",
             out,
             re.MULTILINE,
         )
@@ -227,7 +245,7 @@ class UciFirewall:
     def set_port_mapping_enabled(self, name: str, enabled: bool) -> None:
         out = self._exec("uci show firewall")
         m = re.search(
-            rf"^firewall\.(\w+)\.name='{re.escape(name)}'$",
+            rf"^firewall\.(@?\w+(?:\[\d+\])?)\.name='{re.escape(name)}'$",
             out,
             re.MULTILINE,
         )

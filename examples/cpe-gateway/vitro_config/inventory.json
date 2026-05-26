@@ -36,7 +36,9 @@
         "ipaddr": "192.168.55.8",
         "port": 22,
         "username": "root",
-        "password": "bigfoot1"
+        "password": "bigfoot1",
+        "_comment_data_plane_iface": "eth0 is the mgmt bridge (192.168.55.8); eth1 is the CPE-DHCP'd LAN side (192.168.10.x). data_plane_endpoint resolves via eth1.",
+        "data_plane_iface": "eth1"
       },
       {
         "name": "acs",

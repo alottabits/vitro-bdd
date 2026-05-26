@@ -25,6 +25,7 @@ from testoperations.firewall import reset_to_factory_default
 from testprotocols.devices.client import LanClientDevice
 from testprotocols.devices.cpe import CpeDevice
 from testprotocols.devices.wan import WanServerDevice
+from testprotocols.models.firewall import PortMapping
 
 # Map the role-table ``network_location`` label onto the device-shape
 # protocol that drivers in that segment satisfy. Keeps the Gherkin
@@ -241,3 +242,105 @@ def target_is_reachable(target_role: str, vt_context: Any) -> None:
         f"Expected {target_role!r} to be reachable (any HTTP response), "
         f"got reachable=False (no TCP+HTTP round-trip)."
     )
+
+
+@then(parsers.parse("the {target_role} is not reachable"))
+def target_is_not_reachable(target_role: str, vt_context: Any) -> None:
+    """Counterpart of ``target_is_reachable``: assert the last GET got no response.
+
+    A reachable=False outcome means curl could not complete the TCP+HTTP
+    round-trip — the path through the CPE is closed at the firewall.
+    """
+    last_target = getattr(vt_context, "last_http_target", None)
+    last_reachable = getattr(vt_context, "last_http_reachable", None)
+    if last_target is None or last_reachable is None:
+        raise AssertionError("No prior HTTP GET recorded; cannot assess reachability.")
+    assert last_target == target_role, (
+        f"Last HTTP GET was to {last_target!r}, not {target_role!r}."
+    )
+    assert last_reachable is False, (
+        f"Expected {target_role!r} to be unreachable (no HTTP response), "
+        f"got reachable=True (round-trip succeeded)."
+    )
+
+
+# ============================================================================
+# Port-forward steps (UC-CPE-FW-02 / UC-CPE-FW-05)
+# ============================================================================
+
+
+@when(
+    parsers.parse(
+        'the operator adds a port forward "{name}" from WAN port {ext_port:d} '
+        "to the {target_role} on port {int_port:d}"
+    )
+)
+def operator_adds_port_forward(
+    name: str,
+    ext_port: int,
+    target_role: str,
+    int_port: int,
+    vt_context: Any,
+):
+    """Adds a TCP port-forward via the ``Firewall`` capability and removes it on teardown.
+
+    The internal-host IP is resolved from the target's
+    ``data_plane_endpoint`` — a live ``ip_interface`` query for LAN
+    devices (DHCP-assigned), inventory metadata for WAN devices. The
+    yield-teardown is idempotent so an explicit ``operator removes ...``
+    earlier in the scenario doesn't double-remove on scenario end.
+    """
+    cpe = get_cpe(vt_context)
+    target = get_endpoint_by_role(vt_context, target_role)
+
+    mapping = PortMapping(
+        name=name,
+        external_port=ext_port,
+        protocol="tcp",
+        internal_host=target.data_plane_endpoint.get_ipv4_addr(),
+        internal_port=int_port,
+    )
+    cpe.firewall.add_port_mapping(mapping)
+
+    # Capture undo target locally — vt_context may mutate by teardown time
+    captured_cpe = cpe
+    captured_name = name
+
+    yield
+
+    try:
+        captured_cpe.firewall.remove_port_mapping(captured_name)
+    except Exception:  # noqa: BLE001
+        pass  # idempotent — scenario may have removed it already
+
+
+@when(parsers.parse('the operator removes the port forward "{name}"'))
+def operator_removes_port_forward(name: str, vt_context: Any) -> None:
+    """Removes a previously-added port-forward by name via the ``Firewall`` capability."""
+    cpe = get_cpe(vt_context)
+    cpe.firewall.remove_port_mapping(name)
+
+
+@when(
+    parsers.parse(
+        "the {role} issues an HTTP GET to the {target_role} via the CPE's WAN IP "
+        "on port {port:d}"
+    )
+)
+def role_http_gets_target_via_cpe_wan(
+    role: str, target_role: str, port: int, vt_context: Any
+) -> None:
+    """*role* curls ``http://<cpe_wan_ip>:<port>/`` and records reachability.
+
+    Semantic target is *target_role* (the LAN-side service the CPE is
+    forwarding to), even though the curl URL uses the CPE's WAN IP. The
+    Then step asserts on *target_role* by reading the recorded outcome.
+    """
+    actor = get_endpoint_by_role(vt_context, role)
+    wan_ip = get_cpe(vt_context).wan_endpoint.get_ipv4_addr()
+    # Verify target_role is a bound role so reachability is meaningful
+    _require_role(vt_context, target_role)
+
+    reachable = actor.http_client.curl(wan_ip, protocol="http", port=port)
+    vt_context.last_http_target = target_role
+    vt_context.last_http_reachable = reachable

@@ -29,8 +29,9 @@ from vitro.devices.base_devices.vitro_device import VitroDevice
 from vitro.libraries.vitro_pexpect import VitroPexpect
 
 from ._connect import close_console, open_console
-from .impls.endpoints import InventoryDataPlaneEndpoint
+from .impls.endpoints import InventoryDataPlaneEndpoint, LiveInterfaceDataPlaneEndpoint
 from .impls.http_client import CurlHttpClientImpl
+from .impls.linux_net import LinuxIpInterfaceImpl
 from .impls.network_probe import NcNetworkProbeImpl
 
 logger = logging.getLogger(__name__)
@@ -167,9 +168,12 @@ class WanServer(VitroDevice):
         self._console = None
 
     def execute_command(self, cmd: str, timeout: int = -1) -> str:
+        return self._require_console().execute_command(cmd, timeout=timeout)
+
+    def _require_console(self) -> VitroPexpect:
         if self._console is None:
             raise RuntimeError(f"{self.device_name}: not connected")
-        return self._console.execute_command(cmd, timeout=timeout)
+        return self._console
 
 
 # ---------------------------------------------------------------------------
@@ -223,7 +227,7 @@ class LanClient(VitroDevice):
         self.cli = LanClientCliRoute()
 
         # LanClientDevice capability stubs / real impls
-        self.cli.ip_interface = _NotImplementedStub("ip_interface")
+        self.cli.ip_interface = LinuxIpInterfaceImpl(self)
         self.cli.ip_routing = _NotImplementedStub("ip_routing")
         self.cli.dhcp_client = _NotImplementedStub("dhcp_client")
         self.cli.http_client = CurlHttpClientImpl(self)
@@ -241,7 +245,12 @@ class LanClient(VitroDevice):
         self.cli.arp_client = _NotImplementedStub("arp_client")
         self.cli.vlan_client = _NotImplementedStub("vlan_client")
         self.cli.network_probe = NcNetworkProbeImpl(self)
-        self.cli.data_plane_endpoint = InventoryDataPlaneEndpoint(self)
+        # LAN-side data-plane IP is DHCP-assigned by the CPE; resolve it
+        # live via ip_interface ("eth0" is the Docker container's primary
+        # interface — overridable via inventory ``data_plane_iface``).
+        self.cli.data_plane_endpoint = LiveInterfaceDataPlaneEndpoint(
+            self, config.get("data_plane_iface", "eth0")
+        )
 
         # Default-route aliasing — single source of truth: default_route
         default = getattr(self, self.default_route)
@@ -288,6 +297,9 @@ class LanClient(VitroDevice):
         self._console = None
 
     def execute_command(self, cmd: str, timeout: int = -1) -> str:
+        return self._require_console().execute_command(cmd, timeout=timeout)
+
+    def _require_console(self) -> VitroPexpect:
         if self._console is None:
             raise RuntimeError(f"{self.device_name}: not connected")
-        return self._console.execute_command(cmd, timeout=timeout)
+        return self._console
