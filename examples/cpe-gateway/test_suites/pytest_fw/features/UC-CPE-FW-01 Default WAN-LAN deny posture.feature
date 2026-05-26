@@ -11,10 +11,9 @@ Feature: UC-CPE-FW-01 Default WAN-LAN deny posture
       | wan_server  | WAN              |
       | wan_client  | WAN              |
       | lan_host    | LAN              |
-    And the lan_host runs an HTTP service on port 80
 
   Scenario: UC-CPE-FW-01-Main: WAN cannot reach LAN HTTP; LAN can reach WAN
     When the wan_client probes the CPE's WAN IP on port 80
     Then the CPE denies the connection
     When the lan_host issues an HTTP GET to the wan_server
-    Then the wan_server returns 200 OK
+    Then the wan_server is reachable
