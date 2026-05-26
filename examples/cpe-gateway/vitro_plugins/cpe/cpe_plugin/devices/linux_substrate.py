@@ -22,13 +22,15 @@ from __future__ import annotations
 
 import logging
 from argparse import Namespace
-from typing import ClassVar
+from typing import Any, ClassVar
 
 from vitro import hookimpl
 from vitro.devices.base_devices.vitro_device import VitroDevice
 from vitro.libraries.vitro_pexpect import VitroPexpect
 
 from ._connect import close_console, open_console
+from .impls.http_client import CurlHttpClientImpl
+from .impls.network_probe import NcNetworkProbeImpl
 
 logger = logging.getLogger(__name__)
 
@@ -54,8 +56,31 @@ class _NotImplementedStub:
 
 
 class WanServerCliRoute:
-    """CLI transport route for WanServer."""
-    pass
+    """CLI transport route for WanServer.
+
+    Holds the route-scoped capability impls. Attributes are typed as
+    ``Any`` because runtime impls and ``_NotImplementedStub`` instances
+    are both legal here; the structural-isinstance check at registration
+    time is what verifies they satisfy the matching protocol shape.
+    """
+
+    ip_interface: Any
+    ip_routing: Any
+    dhcp_client: Any
+    http_client: Any
+    http_server: Any
+    dns_client: Any
+    iperf_client: Any
+    iperf_server: Any
+    pcap: Any
+    ntp_client: Any
+    nmap_scanner: Any
+    file_transfer: Any
+    snmp_client: Any
+    packet_filter: Any
+    nat: Any
+    conntrack: Any
+    network_probe: Any
 
 
 class WanServer(VitroDevice):
@@ -76,23 +101,24 @@ class WanServer(VitroDevice):
 
         self.cli = WanServerCliRoute()
 
-        # WanServerDevice capability stubs
-        self.cli.ip_interface   = _NotImplementedStub("ip_interface")
-        self.cli.ip_routing     = _NotImplementedStub("ip_routing")
-        self.cli.dhcp_client    = _NotImplementedStub("dhcp_client")
-        self.cli.http_client    = _NotImplementedStub("http_client")
-        self.cli.http_server    = _NotImplementedStub("http_server")
-        self.cli.dns_client     = _NotImplementedStub("dns_client")
-        self.cli.iperf_client   = _NotImplementedStub("iperf_client")
-        self.cli.iperf_server   = _NotImplementedStub("iperf_server")
-        self.cli.pcap           = _NotImplementedStub("pcap")
-        self.cli.ntp_client     = _NotImplementedStub("ntp_client")
-        self.cli.nmap_scanner   = _NotImplementedStub("nmap_scanner")
-        self.cli.file_transfer  = _NotImplementedStub("file_transfer")
-        self.cli.snmp_client    = _NotImplementedStub("snmp_client")
-        self.cli.packet_filter  = _NotImplementedStub("packet_filter")
-        self.cli.nat            = _NotImplementedStub("nat")
-        self.cli.conntrack      = _NotImplementedStub("conntrack")
+        # WanServerDevice capability stubs / real impls
+        self.cli.ip_interface = _NotImplementedStub("ip_interface")
+        self.cli.ip_routing = _NotImplementedStub("ip_routing")
+        self.cli.dhcp_client = _NotImplementedStub("dhcp_client")
+        self.cli.http_client = CurlHttpClientImpl(self)
+        self.cli.http_server = _NotImplementedStub("http_server")
+        self.cli.dns_client = _NotImplementedStub("dns_client")
+        self.cli.iperf_client = _NotImplementedStub("iperf_client")
+        self.cli.iperf_server = _NotImplementedStub("iperf_server")
+        self.cli.pcap = _NotImplementedStub("pcap")
+        self.cli.ntp_client = _NotImplementedStub("ntp_client")
+        self.cli.nmap_scanner = _NotImplementedStub("nmap_scanner")
+        self.cli.file_transfer = _NotImplementedStub("file_transfer")
+        self.cli.snmp_client = _NotImplementedStub("snmp_client")
+        self.cli.packet_filter = _NotImplementedStub("packet_filter")
+        self.cli.nat = _NotImplementedStub("nat")
+        self.cli.conntrack = _NotImplementedStub("conntrack")
+        self.cli.network_probe = NcNetworkProbeImpl(self)
 
         # Default-route aliasing — single source of truth: default_route
         default = getattr(self, self.default_route)
@@ -112,15 +138,34 @@ class WanServer(VitroDevice):
         self.packet_filter = default.packet_filter
         self.nat = default.nat
         self.conntrack = default.conntrack
+        self.network_probe = default.network_probe
+
+    def get_data_plane_ipv4_addr(self) -> str:
+        """Return the IPv4 address a peer would use to reach this WAN host.
+
+        Reads the data-plane address from inventory metadata held inside
+        the driver — preferring ``ipv4_addr`` (rtr-wan data plane) over
+        ``ipaddr`` (which is typically the management bridge).
+        """
+        ip = self._config.get("ipv4_addr") or self._config.get("ipaddr")
+        if not ip:
+            raise RuntimeError(
+                f"{self.device_name}: no ipv4_addr or ipaddr in inventory entry"
+            )
+        return str(ip)
 
     @hookimpl
     def vitro_device_boot(self, config, cmdline_args, device_manager) -> None:
-        self._console = open_console(self._config, self._cmdline_args, name=self.device_name)
+        self._console = open_console(
+            self._config, self._cmdline_args, name=self.device_name
+        )
         logger.info("%s booted (SSH on mgmt console open)", self.device_name)
 
     @hookimpl(tryfirst=True)
     def vitro_skip_boot(self, config, cmdline_args, device_manager) -> None:
-        self._console = open_console(self._config, self._cmdline_args, name=self.device_name)
+        self._console = open_console(
+            self._config, self._cmdline_args, name=self.device_name
+        )
         logger.info("%s skip-boot (console open)", self.device_name)
 
     @hookimpl
@@ -143,8 +188,29 @@ class WanServer(VitroDevice):
 
 
 class LanClientCliRoute:
-    """CLI transport route for LanClient."""
-    pass
+    """CLI transport route for LanClient.
+
+    See ``WanServerCliRoute`` for the rationale on ``Any``-typed slots.
+    """
+
+    ip_interface: Any
+    ip_routing: Any
+    dhcp_client: Any
+    http_client: Any
+    http_server: Any
+    dns_client: Any
+    iperf_client: Any
+    iperf_server: Any
+    pcap: Any
+    upnp_client: Any
+    multicast_client: Any
+    ntp_client: Any
+    nmap_scanner: Any
+    file_transfer: Any
+    packet_filter: Any
+    arp_client: Any
+    vlan_client: Any
+    network_probe: Any
 
 
 class LanClient(VitroDevice):
@@ -165,24 +231,25 @@ class LanClient(VitroDevice):
 
         self.cli = LanClientCliRoute()
 
-        # LanClientDevice capability stubs
-        self.cli.ip_interface     = _NotImplementedStub("ip_interface")
-        self.cli.ip_routing       = _NotImplementedStub("ip_routing")
-        self.cli.dhcp_client      = _NotImplementedStub("dhcp_client")
-        self.cli.http_client      = _NotImplementedStub("http_client")
-        self.cli.http_server      = _NotImplementedStub("http_server")
-        self.cli.dns_client       = _NotImplementedStub("dns_client")
-        self.cli.iperf_client     = _NotImplementedStub("iperf_client")
-        self.cli.iperf_server     = _NotImplementedStub("iperf_server")
-        self.cli.pcap             = _NotImplementedStub("pcap")
-        self.cli.upnp_client      = _NotImplementedStub("upnp_client")
+        # LanClientDevice capability stubs / real impls
+        self.cli.ip_interface = _NotImplementedStub("ip_interface")
+        self.cli.ip_routing = _NotImplementedStub("ip_routing")
+        self.cli.dhcp_client = _NotImplementedStub("dhcp_client")
+        self.cli.http_client = CurlHttpClientImpl(self)
+        self.cli.http_server = _NotImplementedStub("http_server")
+        self.cli.dns_client = _NotImplementedStub("dns_client")
+        self.cli.iperf_client = _NotImplementedStub("iperf_client")
+        self.cli.iperf_server = _NotImplementedStub("iperf_server")
+        self.cli.pcap = _NotImplementedStub("pcap")
+        self.cli.upnp_client = _NotImplementedStub("upnp_client")
         self.cli.multicast_client = _NotImplementedStub("multicast_client")
-        self.cli.ntp_client       = _NotImplementedStub("ntp_client")
-        self.cli.nmap_scanner     = _NotImplementedStub("nmap_scanner")
-        self.cli.file_transfer    = _NotImplementedStub("file_transfer")
-        self.cli.packet_filter    = _NotImplementedStub("packet_filter")
-        self.cli.arp_client       = _NotImplementedStub("arp_client")
-        self.cli.vlan_client      = _NotImplementedStub("vlan_client")
+        self.cli.ntp_client = _NotImplementedStub("ntp_client")
+        self.cli.nmap_scanner = _NotImplementedStub("nmap_scanner")
+        self.cli.file_transfer = _NotImplementedStub("file_transfer")
+        self.cli.packet_filter = _NotImplementedStub("packet_filter")
+        self.cli.arp_client = _NotImplementedStub("arp_client")
+        self.cli.vlan_client = _NotImplementedStub("vlan_client")
+        self.cli.network_probe = NcNetworkProbeImpl(self)
 
         # Default-route aliasing — single source of truth: default_route
         default = getattr(self, self.default_route)
@@ -203,15 +270,35 @@ class LanClient(VitroDevice):
         self.packet_filter = default.packet_filter
         self.arp_client = default.arp_client
         self.vlan_client = default.vlan_client
+        self.network_probe = default.network_probe
+
+    def get_data_plane_ipv4_addr(self) -> str:
+        """Return the IPv4 address a peer would use to reach this LAN client.
+
+        For the cpe-gateway LAN client the data plane is the bridge-side
+        DHCP-assigned address; if inventory doesn't pre-declare it,
+        ``ipaddr`` (the management address) is used as a fallback so the
+        method always has something concrete to return.
+        """
+        ip = self._config.get("ipv4_addr") or self._config.get("ipaddr")
+        if not ip:
+            raise RuntimeError(
+                f"{self.device_name}: no ipv4_addr or ipaddr in inventory entry"
+            )
+        return str(ip)
 
     @hookimpl
     def vitro_device_boot(self, config, cmdline_args, device_manager) -> None:
-        self._console = open_console(self._config, self._cmdline_args, name=self.device_name)
+        self._console = open_console(
+            self._config, self._cmdline_args, name=self.device_name
+        )
         logger.info("%s booted (SSH on mgmt console open)", self.device_name)
 
     @hookimpl(tryfirst=True)
     def vitro_skip_boot(self, config, cmdline_args, device_manager) -> None:
-        self._console = open_console(self._config, self._cmdline_args, name=self.device_name)
+        self._console = open_console(
+            self._config, self._cmdline_args, name=self.device_name
+        )
         logger.info("%s skip-boot (console open)", self.device_name)
 
     @hookimpl

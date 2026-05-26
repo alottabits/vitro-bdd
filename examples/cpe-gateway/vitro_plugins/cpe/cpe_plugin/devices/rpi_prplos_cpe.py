@@ -34,18 +34,18 @@ import logging
 import time
 from argparse import Namespace
 from datetime import datetime, timezone
-from typing import ClassVar
+from typing import Any, ClassVar
 
 from vitro import hookimpl
 from vitro.devices.base_devices.vitro_device import VitroDevice
 from vitro.exceptions import DeviceNotFoundError
 from vitro.libraries.vitro_pexpect import VitroPexpect
 
-from . import _linux_iface as _iface
 from ._connect import close_console, open_console
 from .impls.cpe_tr069 import IcwmpdTr069Client
-from .impls.uci import UciFirewall, UciFirewallZones
 from .impls.linux_net import LinuxIpInterfaceImpl
+from .impls.network_probe import NcNetworkProbeImpl
+from .impls.uci import UciFirewall, UciFirewallZones
 
 logger = logging.getLogger(__name__)
 
@@ -87,8 +87,32 @@ class _NotImplementedStub:
 
 
 class RpiPrplosCpeCliRoute:
-    """CLI transport route for RpiPrplosCpe."""
-    pass
+    """CLI transport route for RpiPrplosCpe.
+
+    Holds the route-scoped capability impls. Attributes typed as ``Any``
+    so both runtime impls and ``_NotImplementedStub`` instances satisfy
+    the slot; structural isinstance against the device protocol is what
+    verifies the shape at registration time.
+    """
+
+    firewall: Any
+    firewall_zones: Any
+    tr069_client: Any
+    ip_interface: Any
+    network_probe: Any
+    device_management: Any
+    device_lifecycle: Any
+    hw_console: Any
+    wifi_radio: Any
+    wifi_bss: Any
+    wifi_stations: Any
+    wifi_rf: Any
+    wifi_transitions: Any
+    wifi_onboarding: Any
+    ip_routing: Any
+    nat: Any
+    conntrack: Any
+    ntp_client: Any
 
 
 class RpiPrplosCpe(VitroDevice):
@@ -111,6 +135,7 @@ class RpiPrplosCpe(VitroDevice):
         self.cli.firewall_zones = UciFirewallZones(self)
         self.cli.tr069_client = IcwmpdTr069Client(self)
         self.cli.ip_interface = LinuxIpInterfaceImpl(self)
+        self.cli.network_probe = NcNetworkProbeImpl(self)
 
         # Root aliases
         self.firewall = self.cli.firewall
@@ -119,19 +144,19 @@ class RpiPrplosCpe(VitroDevice):
         self.ip_interface = self.cli.ip_interface
 
         # CpeDevice archetype stubs (out of v1 scope).
-        self.cli.device_management  = _NotImplementedStub("device_management")
-        self.cli.device_lifecycle   = _NotImplementedStub("device_lifecycle")
-        self.cli.hw_console         = _NotImplementedStub("hw_console")
-        self.cli.wifi_radio         = _NotImplementedStub("wifi_radio")
-        self.cli.wifi_bss           = _NotImplementedStub("wifi_bss")
-        self.cli.wifi_stations      = _NotImplementedStub("wifi_stations")
-        self.cli.wifi_rf            = _NotImplementedStub("wifi_rf")
-        self.cli.wifi_transitions   = _NotImplementedStub("wifi_transitions")
-        self.cli.wifi_onboarding    = _NotImplementedStub("wifi_onboarding")
-        self.cli.ip_routing         = _NotImplementedStub("ip_routing")
-        self.cli.nat                = _NotImplementedStub("nat")
-        self.cli.conntrack          = _NotImplementedStub("conntrack")
-        self.cli.ntp_client         = _NotImplementedStub("ntp_client")
+        self.cli.device_management = _NotImplementedStub("device_management")
+        self.cli.device_lifecycle = _NotImplementedStub("device_lifecycle")
+        self.cli.hw_console = _NotImplementedStub("hw_console")
+        self.cli.wifi_radio = _NotImplementedStub("wifi_radio")
+        self.cli.wifi_bss = _NotImplementedStub("wifi_bss")
+        self.cli.wifi_stations = _NotImplementedStub("wifi_stations")
+        self.cli.wifi_rf = _NotImplementedStub("wifi_rf")
+        self.cli.wifi_transitions = _NotImplementedStub("wifi_transitions")
+        self.cli.wifi_onboarding = _NotImplementedStub("wifi_onboarding")
+        self.cli.ip_routing = _NotImplementedStub("ip_routing")
+        self.cli.nat = _NotImplementedStub("nat")
+        self.cli.conntrack = _NotImplementedStub("conntrack")
+        self.cli.ntp_client = _NotImplementedStub("ntp_client")
 
         # Default-route aliasing — single source of truth: default_route
         default = getattr(self, self.default_route)
@@ -152,6 +177,17 @@ class RpiPrplosCpe(VitroDevice):
         self.nat = default.nat
         self.conntrack = default.conntrack
         self.ntp_client = default.ntp_client
+        self.network_probe = default.network_probe
+
+    def get_wan_ipv4_addr(self) -> str:
+        """Return the current IPv4 bound to the CPE's WAN-side interface.
+
+        Resolves the WAN interface name from the driver's own inventory
+        config (``wan_iface``, default ``eth1``) and asks the IpInterface
+        capability for the live address. Tests use this instead of
+        reading the WAN interface name from device config.
+        """
+        return self.cli.ip_interface.get_interface_ipv4addr(self._wan_iface)
 
     # ------------------------------------------------------------------
     # Lifecycle hooks
@@ -187,6 +223,7 @@ class RpiPrplosCpe(VitroDevice):
         # Look up the ACS — may be absent (live-demo / minimal config).
         try:
             from testprotocols.devices.infra import AcsDevice
+
             acs = device_manager.get_device_by_type(AcsDevice)
         except DeviceNotFoundError:
             acs = None
@@ -228,10 +265,16 @@ class RpiPrplosCpe(VitroDevice):
         self._console = open_console(
             self._config, self._cmdline_args, name=self.device_name
         )
-        logger.info("%s skip-boot (console open; no reboot/registration check)", self.device_name)
+        logger.info(
+            "%s skip-boot (console open; no reboot/registration check)",
+            self.device_name,
+        )
 
     def _wait_for_post_reboot_inform(
-        self, acs, cpe_id: str, reboot_issued_at: datetime,
+        self,
+        acs,
+        cpe_id: str,
+        reboot_issued_at: datetime,
     ) -> None:
         """Poll the ACS until a post-reboot Boot Inform from the CPE has landed.
 
@@ -264,7 +307,8 @@ class RpiPrplosCpe(VitroDevice):
             except Exception as exc:  # noqa: BLE001
                 logger.debug(
                     "%s: get_cpe_connection_status raised %s",
-                    self.device_name, exc,
+                    self.device_name,
+                    exc,
                 )
                 time.sleep(_ACS_REG_POLL_S)
                 continue
@@ -273,7 +317,8 @@ class RpiPrplosCpe(VitroDevice):
                 logger.info(
                     "%s: re-registered with ACS as %s (~%.0fs post-reboot; "
                     "last_boot_time=%s > reboot_issued_at=%s)",
-                    self.device_name, cpe_id,
+                    self.device_name,
+                    cpe_id,
                     _REBOOT_SETTLE_S + (time.monotonic() - started),
                     status.last_boot_time.isoformat(timespec="seconds"),
                     reboot_issued_at.isoformat(timespec="seconds"),
@@ -321,7 +366,8 @@ class RpiPrplosCpe(VitroDevice):
             logger.warning(
                 "%s: post-reboot console activation failed (%s); the next "
                 "user command may be consumed by 'Press Enter to activate'",
-                self.device_name, exc,
+                self.device_name,
+                exc,
             )
 
     @hookimpl
