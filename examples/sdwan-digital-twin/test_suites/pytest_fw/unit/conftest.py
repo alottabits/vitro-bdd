@@ -26,7 +26,7 @@ if str(_PYTEST_FW) not in sys.path:
 
 
 @pytest.fixture
-def bf_context() -> SimpleNamespace:
+def vt_context() -> SimpleNamespace:
     """Empty attribute bag mimicking ``ContextStorage`` for unit tests."""
     return SimpleNamespace()
 
@@ -148,7 +148,7 @@ def mock_north_tg() -> MagicMock:
 
 @pytest.fixture
 def context_with_devices(
-    bf_context: SimpleNamespace,
+    vt_context: SimpleNamespace,
     mock_sdwan: MagicMock,
     mock_tc1: MagicMock,
     mock_tc2: MagicMock,
@@ -156,14 +156,14 @@ def context_with_devices(
     mock_lan_tg: MagicMock,
     mock_north_tg: MagicMock,
 ) -> SimpleNamespace:
-    """Pre-populated bf_context with the standard SDWAN device set."""
-    bf_context.sdwan = mock_sdwan
-    bf_context.wan1_tc = mock_tc1
-    bf_context.wan2_tc = mock_tc2
-    bf_context.lan_client = mock_qoe_client
-    bf_context.lan_traffic_gen = mock_lan_tg
-    bf_context.north_traffic_gen = mock_north_tg
-    return bf_context
+    """Pre-populated vt_context with the standard SDWAN device set."""
+    vt_context.sdwan = mock_sdwan
+    vt_context.wan1_tc = mock_tc1
+    vt_context.wan2_tc = mock_tc2
+    vt_context.lan_client = mock_qoe_client
+    vt_context.lan_traffic_gen = mock_lan_tg
+    vt_context.north_traffic_gen = mock_north_tg
+    return vt_context
 
 
 # ---------------------------------------------------------------------------

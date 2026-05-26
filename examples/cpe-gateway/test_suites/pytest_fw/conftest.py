@@ -1,6 +1,6 @@
 """pytest-bdd conftest.py for the cpe-gateway example.
 
-Re-exports the pytest-vitro fixtures (bf_context, device_manager,
+Re-exports the pytest-vitro fixtures (vt_context, device_manager,
 vitro_config) so pytest discovers them across the suite, then runs the
 AST-based step-def auto-discovery block copied verbatim from
 examples/sip-telephony/test_suites/pytest_fw/conftest.py. Keep both
@@ -23,13 +23,13 @@ from pathlib import Path
 
 from pytest_bdd import given, parsers, then, when
 from pytest_vitro.vitro_fixtures import (
-    bf_context,
+    vt_context,
     device_manager,
     vitro_config,
 )
 
 # Re-export fixtures so pytest discovers them
-__all__ = ["bf_context", "device_manager", "vitro_config"]
+__all__ = ["vt_context", "device_manager", "vitro_config"]
 
 
 # ---------------------------------------------------------------------------

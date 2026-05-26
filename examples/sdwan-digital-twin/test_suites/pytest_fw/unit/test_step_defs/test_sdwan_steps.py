@@ -264,7 +264,7 @@ class TestSdwanApplianceOperational:
 
     def test_dual_wan_populates_context(
         self,
-        bf_context: SimpleNamespace,
+        vt_context: SimpleNamespace,
         device_manager: MagicMock,
         mock_sdwan: MagicMock,
         mock_tc1: MagicMock,
@@ -280,16 +280,16 @@ class TestSdwanApplianceOperational:
             "wan2_tc": mock_tc2,
         }
 
-        sdwan_appliance_operational(bf_context, device_manager)
+        sdwan_appliance_operational(vt_context, device_manager)
 
-        assert bf_context.sdwan is mock_sdwan
-        assert bf_context.wan1_tc is mock_tc1
-        assert bf_context.wan2_tc is mock_tc2
-        assert bf_context.lan_client is mock_qoe_client
+        assert vt_context.sdwan is mock_sdwan
+        assert vt_context.wan1_tc is mock_tc1
+        assert vt_context.wan2_tc is mock_tc2
+        assert vt_context.lan_client is mock_qoe_client
 
     def test_single_wan_raises(
         self,
-        bf_context: SimpleNamespace,
+        vt_context: SimpleNamespace,
         device_manager: MagicMock,
         mock_sdwan: MagicMock,
         mock_tc1: MagicMock,
@@ -305,7 +305,7 @@ class TestSdwanApplianceOperational:
         device_manager.get_devices_by_type.return_value = {"wan1_tc": mock_tc1}
 
         with pytest.raises(AssertionError, match="dual WAN"):
-            sdwan_appliance_operational(bf_context, device_manager)
+            sdwan_appliance_operational(vt_context, device_manager)
 
 
 class TestNetworkConditionsSetToPreset:
@@ -490,7 +490,7 @@ class TestTrafficGeneratorsAvailable:
 
     def test_pass_both_present(
         self,
-        bf_context: SimpleNamespace,
+        vt_context: SimpleNamespace,
         device_manager: MagicMock,
         mock_lan_tg: MagicMock,
         mock_north_tg: MagicMock,
@@ -499,13 +499,13 @@ class TestTrafficGeneratorsAvailable:
             "lan_traffic_gen": mock_lan_tg,
             "north_traffic_gen": mock_north_tg,
         }
-        traffic_generators_available(bf_context, device_manager)
-        assert bf_context.lan_traffic_gen is mock_lan_tg
-        assert bf_context.north_traffic_gen is mock_north_tg
+        traffic_generators_available(vt_context, device_manager)
+        assert vt_context.lan_traffic_gen is mock_lan_tg
+        assert vt_context.north_traffic_gen is mock_north_tg
 
     def test_missing_one_raises(
         self,
-        bf_context: SimpleNamespace,
+        vt_context: SimpleNamespace,
         device_manager: MagicMock,
         mock_lan_tg: MagicMock,
     ) -> None:
@@ -513,7 +513,7 @@ class TestTrafficGeneratorsAvailable:
             "lan_traffic_gen": mock_lan_tg,
         }
         with pytest.raises(AssertionError, match="north_traffic_gen"):
-            traffic_generators_available(bf_context, device_manager)
+            traffic_generators_available(vt_context, device_manager)
 
 
 class TestNetworkOpsStartsUpstreamTraffic:

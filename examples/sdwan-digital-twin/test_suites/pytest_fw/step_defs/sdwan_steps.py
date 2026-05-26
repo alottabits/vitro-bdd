@@ -104,11 +104,11 @@ def _get_app_config(app_type: str) -> dict[str, Any]:
     return APP_CONFIG[app_type]
 
 
-def _get_tc_for_wan(bf_context: Any, wan_link: str) -> Any:
+def _get_tc_for_wan(vt_context: Any, wan_link: str) -> Any:
     """Resolve the TrafficController for a logical WAN link name."""
     mapping = {
-        "wan1": bf_context.wan1_tc,
-        "wan2": bf_context.wan2_tc,
+        "wan1": vt_context.wan1_tc,
+        "wan2": vt_context.wan2_tc,
     }
     tc = mapping.get(wan_link)
     if tc is None:
@@ -225,7 +225,7 @@ def _assert_slo(result: QoEResult, app_type: str, **kwargs: Any) -> None:
 
 
 @given("the SD-WAN appliance is operational with dual WAN connectivity")
-def sdwan_appliance_operational(bf_context: Any, device_manager: DeviceManager) -> None:
+def sdwan_appliance_operational(vt_context: Any, device_manager: DeviceManager) -> None:
     """Discover SDWAN devices and verify the router reports at least two WAN interfaces."""
     # device_manager.get_device_by_type expects type[T]; Protocol classes
     # are technically abstract, so suppress the type-abstract complaint
@@ -240,10 +240,10 @@ def sdwan_appliance_operational(bf_context: Any, device_manager: DeviceManager) 
         f"{list(wan_statuses)}"
     )
 
-    bf_context.sdwan = sdwan
-    bf_context.wan1_tc = tcs["wan1_tc"]
-    bf_context.wan2_tc = tcs["wan2_tc"]
-    bf_context.lan_client = qoe
+    vt_context.sdwan = sdwan
+    vt_context.wan1_tc = tcs["wan1_tc"]
+    vt_context.wan2_tc = tcs["wan2_tc"]
+    vt_context.lan_client = qoe
     print(
         f"✓ SD-WAN appliance operational — {len(wan_statuses)} WAN interfaces: {sorted(wan_statuses)}"
     )
@@ -253,7 +253,7 @@ def sdwan_appliance_operational(bf_context: Any, device_manager: DeviceManager) 
     parsers.parse('the network conditions are set to "{preset_name}" on all WAN links')
 )
 def network_conditions_set_to_preset(
-    bf_context: Any, preset_name: str, vitro_config: VitroConfig
+    vt_context: Any, preset_name: str, vitro_config: VitroConfig
 ) -> Generator[None, None, None]:
     """Apply a named impairment preset to both WAN traffic controllers.
 
@@ -263,14 +263,14 @@ def network_conditions_set_to_preset(
     partial impairment left on the first WAN.
     """
     try:
-        _apply_preset(bf_context.wan1_tc.netem, preset_name, vitro_config)
-        _apply_preset(bf_context.wan2_tc.netem, preset_name, vitro_config)
+        _apply_preset(vt_context.wan1_tc.netem, preset_name, vitro_config)
+        _apply_preset(vt_context.wan2_tc.netem, preset_name, vitro_config)
         print(f'✓ Network conditions set to "{preset_name}" on all WAN links')
 
         yield
 
     finally:
-        for tc in (bf_context.wan1_tc, bf_context.wan2_tc):
+        for tc in (vt_context.wan1_tc, vt_context.wan2_tc):
             try:
                 tc.netem.clear()
             except Exception as exc:  # noqa: BLE001
@@ -288,7 +288,7 @@ def network_conditions_set_to_preset(
     )
 )
 def appliance_configured_single_wan(
-    bf_context: Any, active_wan: str
+    vt_context: Any, active_wan: str
 ) -> Generator[None, None, None]:
     """Configure single-WAN operation and restore prior state on teardown.
 
@@ -306,7 +306,7 @@ def appliance_configured_single_wan(
     between mutations (e.g. ``_wait_for_routing`` timing out) or the
     scenario body fails.
     """
-    sdwan = bf_context.sdwan
+    sdwan = vt_context.sdwan
     router = sdwan.routing
     all_wans = list(router.get_wan_interface_status().keys())
 
@@ -333,8 +333,8 @@ def appliance_configured_single_wan(
 
         _wait_for_routing(router, active_wan, timeout_s=15)
 
-        bf_context.active_wan = active_wan
-        bf_context.blocked_wans = blocked_wans
+        vt_context.active_wan = active_wan
+        vt_context.blocked_wans = blocked_wans
         print(
             f"✓ Single-WAN mode: {active_wan} active, blocked: {blocked_wans}"
             f"{' (SLA probe paused)' if sla_was_active else ''}"
@@ -362,7 +362,7 @@ def appliance_configured_single_wan(
     )
 )
 def network_conditions_set_on_active_wan(
-    bf_context: Any, preset_name: str, vitro_config: VitroConfig
+    vt_context: Any, preset_name: str, vitro_config: VitroConfig
 ) -> Generator[None, None, None]:
     """Apply a named impairment preset to only the active WAN link's TC.
 
@@ -370,8 +370,8 @@ def network_conditions_set_on_active_wan(
     if ``_apply_preset`` raises partway through or the scenario body
     fails.
     """
-    active_wan = bf_context.active_wan
-    tc = _get_tc_for_wan(bf_context, active_wan)
+    active_wan = vt_context.active_wan
+    tc = _get_tc_for_wan(vt_context, active_wan)
     try:
         _apply_preset(tc.netem, preset_name, vitro_config)
         print(f'✓ Network conditions set to "{preset_name}" on {active_wan}')
@@ -392,7 +392,7 @@ def network_conditions_set_on_active_wan(
 
 @given("traffic generators are available on both sides of the appliance")
 def traffic_generators_available(
-    bf_context: Any, device_manager: DeviceManager
+    vt_context: Any, device_manager: DeviceManager
 ) -> None:
     """Discover LAN-side and north-side traffic generators and verify both are present."""
     tgs = device_manager.get_devices_by_type(IperfTrafficGeneratorDevice)  # type: ignore[type-abstract]
@@ -401,8 +401,8 @@ def traffic_generators_available(
     assert not missing, (
         f"Missing required traffic generators: {sorted(missing)}. Available: {sorted(tgs)}"
     )
-    bf_context.lan_traffic_gen = tgs["lan_traffic_gen"]
-    bf_context.north_traffic_gen = tgs["north_traffic_gen"]
+    vt_context.lan_traffic_gen = tgs["lan_traffic_gen"]
+    vt_context.north_traffic_gen = tgs["north_traffic_gen"]
     print(f"✓ Traffic generators available on both sides: {sorted(required)}")
 
 
@@ -414,7 +414,7 @@ def traffic_generators_available(
     )
 )
 def network_ops_starts_upstream_traffic(
-    bf_context: Any, bandwidth: int
+    vt_context: Any, bandwidth: int
 ) -> Generator[None, None, None]:
     """Start a single upstream iperf3 flow from LAN generator to north generator.
 
@@ -422,34 +422,34 @@ def network_ops_starts_upstream_traffic(
     because saturate_link is bidirectional; UC-SDWAN-06 only needs upstream
     contention, so a unidirectional flow is both sufficient and correct.
     """
-    north_ip = bf_context.north_traffic_gen.iperf_generator.server_ip
+    north_ip = vt_context.north_traffic_gen.iperf_generator.server_ip
     spec = TrafficSpec(
         destination=north_ip,
         bandwidth_mbps=bandwidth / BE_OVERSHOOT_FACTOR,
         protocol="udp",
     )
-    flow_id = bf_context.lan_traffic_gen.iperf_generator.start_traffic(spec)
-    bf_context.upstream_flow_id = flow_id
-    bf_context.upstream_requested_mbps = bandwidth
+    flow_id = vt_context.lan_traffic_gen.iperf_generator.start_traffic(spec)
+    vt_context.upstream_flow_id = flow_id
+    vt_context.upstream_requested_mbps = bandwidth
     print(f"→ Started {bandwidth} Mbps BE upstream flow {flow_id} to {north_ip}")
 
     yield
 
     try:
-        if flow_id in bf_context.lan_traffic_gen.iperf_generator.active_flows:
-            bf_context.lan_traffic_gen.iperf_generator.stop_traffic(flow_id)
+        if flow_id in vt_context.lan_traffic_gen.iperf_generator.active_flows:
+            vt_context.lan_traffic_gen.iperf_generator.stop_traffic(flow_id)
     except Exception as exc:  # noqa: BLE001
         print(f"⚠ Could not stop upstream flow {flow_id}: {exc}")
 
 
 @when("network operations stops the upstream background traffic")
-def network_ops_stops_upstream_traffic(bf_context: Any) -> None:
+def network_ops_stops_upstream_traffic(vt_context: Any) -> None:
     """Stop upstream traffic and verify the contention premise actually held."""
-    flow_id = bf_context.upstream_flow_id
-    result = bf_context.lan_traffic_gen.iperf_generator.stop_traffic(flow_id)
-    bf_context.upstream_traffic_result = result
+    flow_id = vt_context.upstream_flow_id
+    result = vt_context.lan_traffic_gen.iperf_generator.stop_traffic(flow_id)
+    vt_context.upstream_traffic_result = result
 
-    requested_mbps = bf_context.upstream_requested_mbps
+    requested_mbps = vt_context.upstream_requested_mbps
     floor_mbps = BE_PREMISE_FLOOR * requested_mbps
     assert result.sent_mbps >= floor_mbps, (
         f"Background-traffic premise not met: iperf sent {result.sent_mbps:.1f} Mbps,"
@@ -472,9 +472,9 @@ def network_ops_stops_upstream_traffic(bf_context: Any) -> None:
 
 @given("network operations verifies that both WAN links are in UP state")
 @then("network operations verifies that both WAN links are in UP state")
-def network_ops_verifies_wan_links_up(bf_context: Any) -> None:
+def network_ops_verifies_wan_links_up(vt_context: Any) -> None:
     """Assert both WAN1 and WAN2 are in UP state."""
-    router = bf_context.sdwan.routing
+    router = vt_context.sdwan.routing
     statuses = router.get_wan_interface_status()
     for wan in ("wan1", "wan2"):
         link = statuses.get(wan)
@@ -490,9 +490,9 @@ def network_ops_verifies_wan_links_up(bf_context: Any) -> None:
         'network operations verifies that "{wan_link}" is the active forwarding path'
     )
 )
-def network_ops_verifies_active_path_given(bf_context: Any, wan_link: str) -> None:
+def network_ops_verifies_active_path_given(vt_context: Any, wan_link: str) -> None:
     """Wait for the device to settle on the expected WAN path."""
-    router = bf_context.sdwan.routing
+    router = vt_context.sdwan.routing
     _wait_for_path_switch(router, wan_link, timeout_ms=10_000)
     print(f"✓ {wan_link} is the active forwarding path")
 
@@ -502,9 +502,9 @@ def network_ops_verifies_active_path_given(bf_context: Any, wan_link: str) -> No
         'network operations verifies that "{wan_link}" is the active forwarding path'
     )
 )
-def network_ops_verifies_active_path(bf_context: Any, wan_link: str) -> None:
+def network_ops_verifies_active_path(vt_context: Any, wan_link: str) -> None:
     """Assert the device is forwarding on the specified WAN link."""
-    router = bf_context.sdwan.routing
+    router = vt_context.sdwan.routing
     active = router.get_active_wan_interface()
     assert active == wan_link, f"Expected active WAN {wan_link!r} but got {active!r}"
     print(f"✓ {wan_link} is the active forwarding path")
@@ -520,37 +520,37 @@ def network_ops_verifies_active_path(bf_context: Any, wan_link: str) -> None:
         'the remote worker starts a "{app_type}" session through the appliance'
     )
 )
-def remote_worker_starts_session(bf_context: Any, app_type: str) -> None:
+def remote_worker_starts_session(vt_context: Any, app_type: str) -> None:
     """Start an application session and record the baseline."""
     cfg = _get_app_config(app_type)
-    qoe_browser = bf_context.lan_client.qoe_browser
+    qoe_browser = vt_context.lan_client.qoe_browser
     result = _measure_qoe(qoe_browser, app_type, cfg["url"], spec=cfg.get("spec"))
-    bf_context.app_session_baseline = result
-    bf_context.app_type = app_type
-    bf_context.app_config = cfg
+    vt_context.app_session_baseline = result
+    vt_context.app_type = app_type
+    vt_context.app_config = cfg
     print(f"✓ {app_type} session started")
 
 
 @when(
     parsers.parse('the remote worker confirms the "{app_type}" session is responsive')
 )
-def remote_worker_confirms_responsive(bf_context: Any, app_type: str) -> None:
+def remote_worker_confirms_responsive(vt_context: Any, app_type: str) -> None:
     """Assert the baseline measurement meets SLOs for this app type."""
     cfg = _get_app_config(app_type)
-    result = bf_context.app_session_baseline
+    result = vt_context.app_session_baseline
     _assert_slo(result, app_type, **cfg["slo_kwargs"])
     print(f"✓ {app_type} session responsive")
 
 
 @when("the remote worker loads the productivity page through the appliance")
-def remote_worker_loads_productivity_page(bf_context: Any) -> None:
+def remote_worker_loads_productivity_page(vt_context: Any) -> None:
     """Measure page-load timing using wait_until='load'."""
     cfg = _get_app_config("productivity")
-    qoe_browser = bf_context.lan_client.qoe_browser
+    qoe_browser = vt_context.lan_client.qoe_browser
     result = qoe_browser.measure_productivity(cfg["url"], spec=PAGE_LOAD_SLO_SPEC)
-    bf_context.app_session_baseline = result
-    bf_context.app_type = "productivity"
-    bf_context.app_config = cfg
+    vt_context.app_session_baseline = result
+    vt_context.app_type = "productivity"
+    vt_context.app_config = cfg
     print(
         f"✓ Productivity page loaded"
         f" (TTFB: {result.ttfb_ms}ms, load: {result.load_time_ms}ms,"
@@ -566,10 +566,10 @@ def remote_worker_loads_productivity_page(bf_context: Any) -> None:
     )
 )
 def remote_worker_confirms_productivity_slo(
-    bf_context: Any, max_ttfb: int, max_load_time: int
+    vt_context: Any, max_ttfb: int, max_load_time: int
 ) -> None:
     """Assert the productivity baseline meets explicit SLO thresholds."""
-    result = bf_context.app_session_baseline
+    result = vt_context.app_session_baseline
     assert result.success, "Productivity measurement failed"
     assert result.ttfb_ms <= max_ttfb, (
         f"TTFB {result.ttfb_ms:.0f}ms exceeds SLO {max_ttfb}ms"
@@ -591,7 +591,7 @@ def remote_worker_confirms_productivity_slo(
     )
 )
 def remote_worker_starts_session_over_scheme(
-    bf_context: Any, app_type: str, scheme: str
+    vt_context: Any, app_type: str, scheme: str
 ) -> None:
     """Start an application session using a scheme-specific URL."""
     cfg = _get_app_config(app_type)
@@ -600,11 +600,11 @@ def remote_worker_starts_session_over_scheme(
         raise ValueError(
             f"Unknown scheme {scheme!r}. Supported: {list(PRODUCTIVITY_URLS)}"
         )
-    qoe_browser = bf_context.lan_client.qoe_browser
+    qoe_browser = vt_context.lan_client.qoe_browser
     result = _measure_qoe(qoe_browser, app_type, url, spec=PAGE_LOAD_SLO_SPEC)
-    bf_context.app_session_baseline = result
-    bf_context.app_type = app_type
-    bf_context.app_config = cfg
+    vt_context.app_session_baseline = result
+    vt_context.app_type = app_type
+    vt_context.app_config = cfg
     print(f"✓ {app_type} session started over {scheme}")
 
 
@@ -613,9 +613,9 @@ def remote_worker_starts_session_over_scheme(
         'the remote worker confirms the negotiated protocol is "{expected_protocol}"'
     )
 )
-def remote_worker_confirms_protocol(bf_context: Any, expected_protocol: str) -> None:
+def remote_worker_confirms_protocol(vt_context: Any, expected_protocol: str) -> None:
     """Assert the negotiated HTTP protocol matches expected."""
-    result = bf_context.app_session_baseline
+    result = vt_context.app_session_baseline
     actual = result.protocol
     assert actual is not None, f"Protocol not reported. Expected: {expected_protocol!r}"
     assert actual == expected_protocol, (
@@ -630,13 +630,13 @@ def remote_worker_confirms_protocol(bf_context: Any, expected_protocol: str) -> 
         " session remains functional within the continuity SLO"
     )
 )
-def remote_worker_confirms_session_functional(bf_context: Any, app_type: str) -> None:
+def remote_worker_confirms_session_functional(vt_context: Any, app_type: str) -> None:
     """Re-measure the application and assert the continuity SLO."""
     cfg = _get_app_config(app_type)
-    qoe_browser = bf_context.lan_client.qoe_browser
+    qoe_browser = vt_context.lan_client.qoe_browser
     result = _measure_qoe(qoe_browser, app_type, cfg["url"], spec=cfg.get("spec"))
     _assert_slo(result, app_type, **cfg["slo_kwargs"])
-    bf_context.last_qoe_result = result
+    vt_context.last_qoe_result = result
     print(f"✓ {app_type} session functional within continuity SLO")
 
 
@@ -646,18 +646,18 @@ def remote_worker_confirms_session_functional(bf_context: Any, app_type: str) ->
 
 
 @when("the remote worker navigates to an unreachable application URL")
-def remote_worker_navigates_unreachable(bf_context: Any) -> None:
+def remote_worker_navigates_unreachable(vt_context: Any) -> None:
     """Attempt to load a productivity page at an unreachable URL."""
-    qoe_browser = bf_context.lan_client.qoe_browser
+    qoe_browser = vt_context.lan_client.qoe_browser
     result = qoe_browser.measure_productivity("http://192.0.2.1:9999/unreachable")
-    bf_context.last_qoe_result = result
+    vt_context.last_qoe_result = result
     print(f"✓ Navigation to unreachable URL completed (success={result.success})")
 
 
 @then("the remote worker's browser reports a connection failure")
-def remote_worker_browser_reports_failure(bf_context: Any) -> None:
+def remote_worker_browser_reports_failure(vt_context: Any) -> None:
     """Assert the browser reported a connection failure."""
-    result = bf_context.last_qoe_result
+    result = vt_context.last_qoe_result
     assert not result.success, "Expected request to fail, but it succeeded"
     print("✓ Browser reported connection failure as expected")
 
@@ -669,10 +669,10 @@ def remote_worker_browser_reports_failure(bf_context: Any) -> None:
 
 @when(parsers.parse('"{wan_link}" experiences a complete link failure'))
 def wan_link_complete_failure(
-    bf_context: Any, wan_link: str
+    vt_context: Any, wan_link: str
 ) -> Generator[None, None, None]:
     """Inject sustained 100% packet loss on the specified WAN link."""
-    tc = _get_tc_for_wan(bf_context, wan_link)
+    tc = _get_tc_for_wan(vt_context, wan_link)
     tc.netem.set_impairment_profile(
         ImpairmentProfile(
             latency_ms=0,
@@ -681,8 +681,8 @@ def wan_link_complete_failure(
             bandwidth_limit_mbps=None,
         ),
     )
-    bf_context.failure_start_time = time.monotonic()
-    bf_context.impaired_wan = wan_link
+    vt_context.failure_start_time = time.monotonic()
+    vt_context.impaired_wan = wan_link
     print(f"→ Applied 100% loss to {wan_link} (complete link failure)")
 
     yield
@@ -699,16 +699,16 @@ def wan_link_complete_failure(
     )
 )
 def wan_link_degraded(
-    bf_context: Any,
+    vt_context: Any,
     wan_link: str,
     preset_name: str,
     vitro_config: VitroConfig,
 ) -> Generator[None, None, None]:
     """Apply a degradation preset to the specified WAN link."""
-    tc = _get_tc_for_wan(bf_context, wan_link)
+    tc = _get_tc_for_wan(vt_context, wan_link)
     _apply_preset(tc.netem, preset_name, vitro_config)
-    bf_context.failure_start_time = time.monotonic()
-    bf_context.impaired_wan = wan_link
+    vt_context.failure_start_time = time.monotonic()
+    vt_context.impaired_wan = wan_link
     print(f'→ Applied "{preset_name}" impairment preset to {wan_link}')
 
     yield
@@ -720,11 +720,11 @@ def wan_link_degraded(
 
 
 @when(parsers.parse('"{wan_link}" recovers and returns to healthy state'))
-def wan_link_recovers(bf_context: Any, wan_link: str) -> None:
+def wan_link_recovers(vt_context: Any, wan_link: str) -> None:
     """Clear all impairment on the specified WAN link."""
-    tc = _get_tc_for_wan(bf_context, wan_link)
+    tc = _get_tc_for_wan(vt_context, wan_link)
     tc.netem.clear()
-    bf_context.recovery_start_time = time.monotonic()
+    vt_context.recovery_start_time = time.monotonic()
     print(f"→ Cleared impairment on {wan_link}")
 
 
@@ -740,28 +740,28 @@ def wan_link_recovers(bf_context: Any, wan_link: str) -> None:
     )
 )
 def appliance_converges_within_slo(
-    bf_context: Any, expected_wan: str, max_ms: int
+    vt_context: Any, expected_wan: str, max_ms: int
 ) -> None:
     """Wait for the device to switch to expected_wan within SLO."""
-    router = bf_context.sdwan.routing
+    router = vt_context.sdwan.routing
     elapsed_ms = _wait_for_path_switch(router, expected_wan, timeout_ms=max_ms)
-    bf_context.convergence_ms = elapsed_ms
+    vt_context.convergence_ms = elapsed_ms
     print(f"✓ Convergence to {expected_wan}: {elapsed_ms:.0f}ms (SLO: {max_ms}ms)")
 
 
 @then(parsers.parse('the appliance steers traffic to "{expected_wan}"'))
-def appliance_steers_traffic(bf_context: Any, expected_wan: str) -> None:
+def appliance_steers_traffic(vt_context: Any, expected_wan: str) -> None:
     """Wait for the device to steer traffic to expected_wan."""
-    router = bf_context.sdwan.routing
+    router = vt_context.sdwan.routing
     elapsed_ms = _wait_for_path_switch(router, expected_wan, timeout_ms=10_000)
-    bf_context.steer_ms = elapsed_ms
+    vt_context.steer_ms = elapsed_ms
     print(f"✓ Appliance steered traffic to {expected_wan} ({elapsed_ms:.0f}ms)")
 
 
 @then(parsers.parse('the appliance fails back to "{wan_link}" as the preferred path'))
-def appliance_fails_back(bf_context: Any, wan_link: str) -> None:
+def appliance_fails_back(vt_context: Any, wan_link: str) -> None:
     """Wait for the device to fail back to the preferred WAN link."""
-    router = bf_context.sdwan.routing
+    router = vt_context.sdwan.routing
     elapsed_ms = _wait_for_path_switch(router, wan_link, timeout_ms=30_000)
-    bf_context.failback_ms = elapsed_ms
+    vt_context.failback_ms = elapsed_ms
     print(f"✓ Appliance failed back to {wan_link} ({elapsed_ms:.0f}ms)")
