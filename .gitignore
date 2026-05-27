@@ -223,5 +223,10 @@ examples/*/raikou/testbed-ca/pki/
 # Generated DNS zone files (regenerated via render-zone.sh)
 examples/*/raikou/zone/
 
+# Per-example test reports (pytest HTML, Robot output.xml/log.html/report.html).
+# Ignore directory contents but keep the directory itself (via .gitkeep).
+examples/*/reports/*
+!examples/*/reports/.gitkeep
+
 # Internal planning/process notes — kept local, not for the public repo.
 docs/superpowers/

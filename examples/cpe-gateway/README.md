@@ -28,7 +28,7 @@ uv pip install vitro pytest-vitro
 uv pip install -e /path/to/testprotocols/packages/testprotocols
 uv pip install -e /path/to/testprotocols/packages/testoperations
 uv pip install -e vitro_plugins/cpe/
-uv pip install "pytest-bdd>=8.1" pytest pexpect requests
+uv pip install "pytest-bdd>=8.1" pytest pytest-html pexpect requests
 uv pip install robotframework -e /path/to/robotframework-vitro/  # optional
 
 # 3. Connect the RPi
@@ -213,18 +213,21 @@ re-acquisition.
 # Unit tests only (no testbed required, ~3s)
 pytest test_suites/pytest_fw/unit -v
 
-# All BDD scenarios live against the running testbed (~95s)
+# All BDD scenarios live against the running testbed (~95s), with a
+# self-contained HTML report written under reports/
 pytest test_suites/pytest_fw/ \
     --board-name cpe-gateway \
     --inventory-config vitro_config/inventory.json \
-    --env-config vitro_config/environment.json
+    --env-config vitro_config/environment.json \
+    --html=reports/pytest-bdd.html --self-contained-html
 
 # A single scenario by name fragment (no spaces/dashes in -k filter)
 pytest test_suites/pytest_fw/ \
     --board-name cpe-gateway \
     --inventory-config vitro_config/inventory.json \
     --env-config vitro_config/environment.json \
-    -k "UCCPEFW02Main"
+    -k "UCCPEFW02Main" \
+    --html=reports/pytest-bdd-uc02-main.html --self-contained-html
 
 # Skip the boot reboot when iterating on scenarios (testbed must already
 # be in a clean post-boot state; not valid for UC-FW-05 which needs the
@@ -233,8 +236,14 @@ pytest test_suites/pytest_fw/ \
     --board-name cpe-gateway \
     --inventory-config vitro_config/inventory.json \
     --env-config vitro_config/environment.json \
-    --skip-boot
+    --skip-boot \
+    --html=reports/pytest-bdd.html --self-contained-html
 ```
+
+The HTML report uses [`pytest-html`](https://pytest-html.readthedocs.io/);
+`--self-contained-html` inlines CSS/JS so the report is a single file you
+can attach to a bug report or CI artifact. The `reports/` directory is
+gitignored.
 
 Unit tests live under `test_suites/pytest_fw/unit/`. The
 `test_step_defs/` subdirectory has unit tests for the BDD step defs;
@@ -246,12 +255,13 @@ the rest cover plugin drivers and capability impls.
 # Keyword unit tests (no testbed required, ~0.2s)
 pytest test_suites/robot_fw/utest/ -v
 
-# All Robot scenarios live against the testbed via the vitrorobot wrapper
+# All Robot scenarios live against the testbed via the vitrorobot wrapper.
+# Robot natively emits report.html / log.html / output.xml into --outputdir.
 vitrorobot \
     --board-name cpe-gateway \
     --inventory-config vitro_config/inventory.json \
     --env-config vitro_config/environment.json \
-    --outputdir /tmp/robot-cpe \
+    --outputdir reports/robot \
     test_suites/robot_fw/tests/
 
 # A single Robot test case by name (Robot accepts spaces and dashes here)
@@ -259,7 +269,7 @@ vitrorobot \
     --board-name cpe-gateway \
     --inventory-config vitro_config/inventory.json \
     --env-config vitro_config/environment.json \
-    --outputdir /tmp/robot-cpe \
+    --outputdir reports/robot-uc02-main \
     -t "UC-CPE-FW-02-Main: *" \
     test_suites/robot_fw/tests/UC-CPE-FW-02_Inbound_port_forward.robot
 
@@ -268,6 +278,7 @@ vitrorobot \
     --board-name cpe-gateway \
     --inventory-config vitro_config/inventory.json \
     --env-config vitro_config/environment.json \
+    --outputdir reports/robot \
     --skip-boot \
     test_suites/robot_fw/tests/
 ```
@@ -276,7 +287,9 @@ vitrorobot \
 `VitroListener` plus the same `--board-name` / `--inventory-config` /
 `--env-config` arguments pytest-vitro uses. Any extra arguments are
 forwarded to `robot` (e.g. `--outputdir`, `--include`, `--exclude`,
-`--variable`).
+`--variable`). Open `reports/robot/report.html` in a browser for the
+summary view; `log.html` has the per-keyword execution detail. The
+`reports/` directory is gitignored.
 
 Robot keyword unit tests live under `test_suites/robot_fw/utest/test_keywords/`
 and are pure pytest — they load the keyword library via
