@@ -35,8 +35,12 @@ pytest test_suites/pytest_fw/ \
 
 The HTML report uses [`pytest-html`](https://pytest-html.readthedocs.io/);
 `--self-contained-html` inlines CSS/JS so the report is a single file you
-can attach to a bug report or CI artifact. The `reports/` directory is
-gitignored.
+can attach to a bug report or CI artifact. Each scenario's "Captured log
+call" section in the report shows a per-step Gherkin trace
+(`Given/When/Then ... PASS|FAIL`) emitted by `pytest_bdd_*_step` hooks in
+`conftest.py`; set `BDD_VERBOSE_FIXTURES=1` to also surface pytest-bdd's
+fixture-provider DEBUG logging when troubleshooting step resolution. The
+`reports/` directory is gitignored.
 
 ## Five-Layer Architecture
 

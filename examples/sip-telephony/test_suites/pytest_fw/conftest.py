@@ -10,6 +10,8 @@ Changes from boardfarm-bdd:
 import ast
 import importlib
 import inspect
+import logging
+import os
 import re
 import subprocess
 import sys
@@ -26,6 +28,52 @@ from pytest_vitro.vitro_fixtures import (
 
 # Re-export fixtures so pytest discovers them
 __all__ = ["vt_context", "device_manager", "vitro_config"]
+
+
+# ---------------------------------------------------------------------------
+# Per-step PASS/FAIL logging
+# ---------------------------------------------------------------------------
+# Surfaces a Gherkin step trace in pytest's "Captured log call" section,
+# which pytest-html includes in the report. Set BDD_VERBOSE_FIXTURES=1 to
+# re-enable pytest-bdd's chatty fixture-provider DEBUG logging.
+
+if not os.environ.get("BDD_VERBOSE_FIXTURES"):
+    logging.getLogger("pytest_bdd.scenario").setLevel(logging.WARNING)
+
+_bdd_log = logging.getLogger("bdd")
+_step_start: dict[int, float] = {}
+
+
+def pytest_bdd_before_scenario(request, feature, scenario):
+    _bdd_log.info("Scenario: %s  [%s]", scenario.name, feature.rel_filename)
+
+
+def pytest_bdd_before_step(request, feature, scenario, step, step_func):
+    _step_start[id(step)] = time.monotonic()
+    _bdd_log.info("  %s %s ...", step.keyword.strip(), step.name)
+
+
+def pytest_bdd_after_step(
+    request, feature, scenario, step, step_func, step_func_args
+):
+    elapsed = time.monotonic() - _step_start.pop(id(step), time.monotonic())
+    _bdd_log.info(
+        "  PASS %s %s (%.2fs)", step.keyword.strip(), step.name, elapsed
+    )
+
+
+def pytest_bdd_step_error(
+    request, feature, scenario, step, step_func, step_func_args, exception
+):
+    elapsed = time.monotonic() - _step_start.pop(id(step), time.monotonic())
+    _bdd_log.error(
+        "  FAIL %s %s (%.2fs) -- %s: %s",
+        step.keyword.strip(),
+        step.name,
+        elapsed,
+        type(exception).__name__,
+        exception,
+    )
 
 
 # ---------------------------------------------------------------------------
