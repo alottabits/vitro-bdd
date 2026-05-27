@@ -17,7 +17,7 @@ uv pip install -e /path/to/testprotocols/packages/testprotocols
 uv pip install -e /path/to/testprotocols/packages/testoperations
 uv pip install -e /path/to/pytest-palco   # branch: vitro (provides pytest-vitro)
 uv pip install -e vitro_plugins/sdwan/
-uv pip install "pytest-bdd>=8.1" pytest httpx playwright
+uv pip install "pytest-bdd>=8.1" pytest pytest-html httpx playwright
 .venv-3.12/bin/playwright install chromium
 
 # 3. Generate the testbed CA (one-time)
@@ -26,12 +26,18 @@ uv pip install "pytest-bdd>=8.1" pytest httpx playwright
 # 4. Start the docker-compose testbed
 docker compose -p vitro-bdd-sdwan -f raikou/docker-compose-sdwan.yaml up -d
 
-# 5. Run BDD scenarios
+# 5. Run BDD scenarios (HTML report written under reports/)
 pytest test_suites/pytest_fw/ \
     --board-name sdwan-digital-twin \
     --inventory-config vitro_config/inventory.json \
-    --env-config vitro_config/environment.json
+    --env-config vitro_config/environment.json \
+    --html=reports/pytest-bdd.html --self-contained-html
 ```
+
+The HTML report uses [`pytest-html`](https://pytest-html.readthedocs.io/);
+`--self-contained-html` inlines CSS/JS so the report is a single file you
+can attach to a bug report or CI artifact. The `reports/` directory is
+gitignored.
 
 ## Five-Layer Architecture
 

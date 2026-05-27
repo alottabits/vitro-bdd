@@ -20,17 +20,23 @@ uv pip install -e /path/to/testprotocols/packages/testprotocols
 uv pip install -e /path/to/testprotocols/packages/testoperations
 uv pip install -e /path/to/pytest-palco   # branch: vitro (provides pytest-vitro)
 uv pip install -e vitro_plugins/sip/
-uv pip install "pytest-bdd>=8.1" pytest pexpect requests
+uv pip install "pytest-bdd>=8.1" pytest pytest-html pexpect requests
 
 # 3. Start the testbed
 docker compose -p vitro-bdd-sip -f raikou/docker-compose-sip.yaml up -d
 
-# 4. Run tests
+# 4. Run tests (HTML report written under reports/)
 pytest test_suites/pytest_fw/ \
     --board-name sip-telephony \
     --inventory-config vitro_config/inventory.json \
-    --env-config vitro_config/environment.json
+    --env-config vitro_config/environment.json \
+    --html=reports/pytest-bdd.html --self-contained-html
 ```
+
+The HTML report uses [`pytest-html`](https://pytest-html.readthedocs.io/);
+`--self-contained-html` inlines CSS/JS so the report is a single file you
+can attach to a bug report or CI artifact. The `reports/` directory is
+gitignored.
 
 ## Five-Layer Architecture
 
