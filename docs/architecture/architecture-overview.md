@@ -13,7 +13,7 @@ vitro-bdd is the example cookbook for **vitro**-based test automation. It demons
 
 ### Requirements Overview
 
-The architecture exists to satisfy a small set of crosscutting requirements that earlier iterations (boardfarm, boardfarm-bdd, palco-bdd) only partially met:
+The architecture exists to satisfy a small set of crosscutting requirements that earlier test-framework iterations only partially met:
 
 1. **Portability across test runners.** The same business logic must drive pytest-bdd today, Robot Framework tomorrow, and any future runner without rewriting steps or operations.
 2. **Portability across testbed topologies.** A test written against `CpeDevice` runs on any vendor's CPE as long as the driver satisfies the `CpeDevice` shape — no test-side changes when swapping vendors or transports.
@@ -45,7 +45,7 @@ The architecture exists to satisfy a small set of crosscutting requirements that
 - **Python ≥ 3.10**, stdlib-only for `testprotocols` and `testoperations` (no framework imports — this is an invariant, not a guideline).
 - **`typing.Protocol` for capability contracts.** No `abc.ABC`. No shared `Template` base. Drivers structurally satisfy protocols; type checking is mandatory in CI.
 - **One plugin per testbed**, distributed as a regular Python package (entry-point group `vitro`). Plugins must not import each other.
-- **`pytest-vitro` is currently distributed on a dedicated branch in the `pytest-palco` repository** until the official release; documentation refers to the package as `pytest-vitro` because that is its name on PyPI once cut.
+- **`pytest-vitro` is released and installable from PyPI** (`pip install pytest-vitro`); it is the pytest bridge an example pins for the pytest-bdd runner.
 - **Connectivity glue is plugin-owned and composed, not inherited.** Drivers inherit only `VitroDevice` (vitro's lifecycle base). Per-testbed connection helpers (e.g. `cpe_plugin/devices/_connect.py`) are plain module-level functions that drivers call from their `vitro_device_boot` hookimpl. There is no shared "substrate base" class — the wiring is composition, not a class hierarchy.
 - **No skin operations.** A function in `testoperations` must add framing (coordination, retry, format conversion); a one-line wrapper over a capability method belongs in a step definition, not the operation pool.
 
@@ -190,7 +190,7 @@ Two bridges expose vitro-managed devices to a runner:
 
 | Bridge | Mechanism | Scope |
 | --- | --- | --- |
-| `pytest-vitro` | pytest fixtures + plugin; injects Protocol-typed device handles into step defs | Currently distributed on a dedicated branch of the `pytest-palco` repo — unreleased |
+| `pytest-vitro` | pytest fixtures + plugin; injects Protocol-typed device handles into step defs | Released on PyPI (`pip install pytest-vitro`) |
 | `robotframework-vitro` | `VitroListener` + keyword libraries; `register_teardown` LIFO stack drained at `end_test` | Released as its own repo |
 
 Both bridges wire vitro's lifecycle (boot → register → teardown) into the runner's start/end hooks. Step authors see Protocol-typed handles and never reference concrete plugin classes.
@@ -331,7 +331,6 @@ The decisions that shape this architecture are recorded in `docs/adr/`. Each ADR
 
 | Risk / Debt | Impact | Mitigation |
 | --- | --- | --- |
-| `pytest-vitro` lives on a branch of `pytest-palco`. | Adopters cannot install from PyPI yet. | Cut the release once API surface is stable; documentation already uses the target name. |
 | No shared connectivity package means similar `_connect.py` helpers across plugins. | Drift between examples (e.g. small differences in prompt regex handling, login flow). | Periodic refactor cycles; promote a helper to vitro's `connection_factory` only on evidence of cross-plugin reuse. |
 | Static-type-check is load-bearing but easy to skip. | Silent shape violations surface as `AttributeError` at first call. | mypy / pyright is mandatory in CI; the registration `isinstance` is a shallow safety net, not a contract verifier. |
 | Capability granularity will evolve. | Splits / merges may force consumers to update Protocol-typed signatures. | Track signals in `testprotocols/SPLITS.md` and `testprotocols/LEVELS.md`; act on ≥2 entries pointing at the same seam. |
