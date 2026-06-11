@@ -72,8 +72,14 @@ class LinuxFrrRouterImpl:
             )
         return result
 
-    def get_active_wan_interface(self, flow_dst: str | None = None) -> str:
-        """Return label of the active WAN path using ``ip route get``.
+    def get_active_wan_interface(self, flow_dst: str | None = None) -> str | None:
+        """Return label of the active WAN path using ``ip route get``, or
+        ``None`` if there is no active path.
+
+        Per the ``Router`` contract, "no active uplink" (here: FRR has no route
+        to ``dst`` — every uplink down / routes withdrawn) is an expected state
+        and returns ``None``. A persistent unparseable response is a different,
+        genuine fault and still raises.
 
         When flow_dst is set, simulates LAN-originated traffic (from
         flow_src via lan_interface) so PBR policies are applied.
@@ -86,10 +92,7 @@ class LinuxFrrRouterImpl:
         for attempt in range(3):
             output = device.execute_command(cmd)
             if "Network is unreachable" in output:
-                raise ValueError(
-                    f"No route to {dst} (Network is unreachable). "
-                    "FRR may not have installed routes yet."
-                )
+                return None
             match = re.search(r"dev\s+(\S+)", output)
             if match:
                 physical = match.group(1)
