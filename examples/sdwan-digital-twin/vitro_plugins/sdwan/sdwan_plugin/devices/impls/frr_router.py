@@ -17,7 +17,7 @@ from testprotocols.models.wan_edge import (
     TrafficShapingRule,
 )
 from testprotocols.models.firewall import FirewallRule
-from testprotocols.models.sdwan_appliance import RuleProtocol, UplinkSelectionRule
+from testprotocols.models.sdwan_appliance import RuleProtocol, StaticRoute, UplinkSelectionRule
 
 logger = logging.getLogger(__name__)
 
@@ -512,3 +512,43 @@ class LinuxSdwanPolicyImpl:
                 )
             )
         return rules
+
+
+class LinuxStaticRoutesImpl:
+    """Concrete StaticRoutes implementation — FRR vtysh ``ip route``.
+
+    FRR stores no route names, so a name -> ``StaticRoute`` dict is the
+    per-entry CRUD handle and ``list_static_routes`` serves the config view
+    from it. ``add_static_route`` with an existing name removes the old
+    prefix/next-hop pair before installing the new one (idempotent by name).
+    """
+
+    def __init__(self, device) -> None:
+        self._device = device
+        self._routes: dict[str, StaticRoute] = {}
+
+    def add_static_route(self, route: StaticRoute) -> None:
+        cmds = ["configure terminal"]
+        old = self._routes.get(route.name)
+        if old is not None:
+            cmds.append(f"no ip route {old.destination_cidr} {old.next_hop}")
+        cmds.append(f"ip route {route.destination_cidr} {route.next_hop}")
+        cmds.append("exit")
+        self._device._run_vtysh(cmds)
+        self._routes[route.name] = route
+
+    def remove_static_route(self, name: str) -> None:
+        route = self._routes.get(name)
+        if route is None:
+            raise KeyError(f"no static route named {name!r}")
+        self._device._run_vtysh(
+            [
+                "configure terminal",
+                f"no ip route {route.destination_cidr} {route.next_hop}",
+                "exit",
+            ]
+        )
+        del self._routes[name]
+
+    def list_static_routes(self) -> list[StaticRoute]:
+        return list(self._routes.values())
