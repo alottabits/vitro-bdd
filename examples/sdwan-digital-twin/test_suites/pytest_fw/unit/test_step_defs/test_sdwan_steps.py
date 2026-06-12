@@ -388,12 +388,12 @@ class TestApplianceConfiguredSingleWan:
         gen = _run_step(appliance_configured_single_wan, context_with_devices, "wan1")
 
         sdwan.stop_sla_monitoring.assert_called_once()
-        sdwan.routing.bring_wan_down.assert_called_once_with("wan2")
+        sdwan.wan_admin.bring_wan_down.assert_called_once_with("wan2")
         assert context_with_devices.active_wan == "wan1"
         assert context_with_devices.blocked_wans == ["wan2"]
 
         _drive_teardown(gen)
-        sdwan.routing.bring_wan_up.assert_any_call("wan2")
+        sdwan.wan_admin.bring_wan_up.assert_any_call("wan2")
         sdwan.start_sla_monitoring.assert_called_once()
 
     def test_unknown_active_wan_raises_no_mutation(
@@ -407,14 +407,14 @@ class TestApplianceConfiguredSingleWan:
                 "wan99",
             )
         sdwan.stop_sla_monitoring.assert_not_called()
-        sdwan.routing.bring_wan_down.assert_not_called()
+        sdwan.wan_admin.bring_wan_down.assert_not_called()
 
     def test_teardown_swallows_restore_errors(
         self,
         context_with_devices: SimpleNamespace,
     ) -> None:
         sdwan = context_with_devices.sdwan
-        sdwan.routing.bring_wan_up.side_effect = RuntimeError("can't restore")
+        sdwan.wan_admin.bring_wan_up.side_effect = RuntimeError("can't restore")
         gen = _run_step(appliance_configured_single_wan, context_with_devices, "wan1")
         _drive_teardown(gen)  # must not raise
 

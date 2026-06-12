@@ -22,7 +22,8 @@ logger = logging.getLogger(__name__)
 
 
 class LinuxFrrRouterImpl:
-    """Concrete Router template compiled against LinuxSdwanRouter."""
+    """Concrete Router (reads) + WanLinkAdmin (link up/down) implementation
+    compiled against LinuxSdwanRouter — one object satisfies both protocols."""
 
     def __init__(self, device) -> None:
         self._device = device

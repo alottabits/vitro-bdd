@@ -308,6 +308,7 @@ def appliance_configured_single_wan(
     """
     sdwan = vt_context.sdwan
     router = sdwan.routing
+    wan_admin = sdwan.wan_admin
     all_wans = list(router.get_wan_interface_status().keys())
 
     if active_wan not in all_wans:
@@ -322,14 +323,14 @@ def appliance_configured_single_wan(
 
         for wan in all_wans:
             try:
-                router.bring_wan_up(wan)
+                wan_admin.bring_wan_up(wan)
             except Exception:  # noqa: BLE001
                 pass
         _wait_for_routing(router, active_wan, timeout_s=30)
 
         blocked_wans = [w for w in all_wans if w != active_wan]
         for wan in blocked_wans:
-            router.bring_wan_down(wan)
+            wan_admin.bring_wan_down(wan)
 
         _wait_for_routing(router, active_wan, timeout_s=15)
 
@@ -345,7 +346,7 @@ def appliance_configured_single_wan(
     finally:
         for wan in blocked_wans:
             try:
-                router.bring_wan_up(wan)
+                wan_admin.bring_wan_up(wan)
             except Exception as exc:  # noqa: BLE001
                 print(f"⚠ Could not restore {wan}: {exc}")
 

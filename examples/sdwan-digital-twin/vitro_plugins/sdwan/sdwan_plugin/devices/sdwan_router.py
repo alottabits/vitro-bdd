@@ -95,6 +95,10 @@ class LinuxSdwanRouter(VitroDevice):
         # Route setup
         self.cli = LinuxSdwanRouterCliRoute()
         self.cli.routing = LinuxFrrRouterImpl(self)
+        # One impl object satisfies both Router (reads) and WanLinkAdmin
+        # (bring_wan_up/down) — testprotocols split them 2026-06-12 so the
+        # appliance archetype is not forced to carry link admin (SPLITS.md).
+        self.cli.wan_admin = self.cli.routing
         self.cli.sdwan_policy = LinuxSdwanPolicyImpl(self)
         self.cli.nat = LinuxNatImpl(self)
         self.cli.conntrack = LinuxConntrackImpl(self)
@@ -104,6 +108,7 @@ class LinuxSdwanRouter(VitroDevice):
         # Default-route aliasing — single source of truth: default_route
         default = getattr(self, self.default_route)
         self.routing = default.routing
+        self.wan_admin = default.wan_admin
         self.sdwan_policy = default.sdwan_policy
         self.nat = default.nat
         self.conntrack = default.conntrack
