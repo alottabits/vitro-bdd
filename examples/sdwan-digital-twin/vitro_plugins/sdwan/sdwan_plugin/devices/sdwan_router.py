@@ -26,7 +26,7 @@ from ._connect import close_console, open_console, write_file_to_device
 from testprotocols.models.firewall import NatRule
 from testprotocols.models.wan_edge import SLAPolicy
 
-from .impls.frr_router import LinuxFrrRouterImpl, LinuxSdwanPolicyImpl, LinuxStaticRoutesImpl
+from .impls.frr_router import LinuxBgpImpl, LinuxFrrRouterImpl, LinuxSdwanPolicyImpl, LinuxStaticRoutesImpl
 from .impls.linux_firewall import LinuxNatImpl, LinuxConntrackImpl
 from .impls.linux_net import LinuxIpInterfaceImpl, LinuxPcapCaptureImpl
 
@@ -100,6 +100,7 @@ class LinuxSdwanRouter(VitroDevice):
         # appliance archetype is not forced to carry link admin (SPLITS.md).
         self.cli.wan_admin = self.cli.routing
         self.cli.static_routes = LinuxStaticRoutesImpl(self)
+        self.cli.bgp = LinuxBgpImpl(self)
         self.cli.sdwan_policy = LinuxSdwanPolicyImpl(self)
         self.cli.nat = LinuxNatImpl(self)
         self.cli.conntrack = LinuxConntrackImpl(self)
@@ -111,6 +112,7 @@ class LinuxSdwanRouter(VitroDevice):
         self.routing = default.routing
         self.wan_admin = default.wan_admin
         self.static_routes = default.static_routes
+        self.bgp = default.bgp
         self.sdwan_policy = default.sdwan_policy
         self.nat = default.nat
         self.conntrack = default.conntrack

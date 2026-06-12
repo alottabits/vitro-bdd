@@ -17,7 +17,7 @@ from testprotocols.models.wan_edge import (
     TrafficShapingRule,
 )
 from testprotocols.models.firewall import FirewallRule
-from testprotocols.models.sdwan_appliance import RuleProtocol, StaticRoute, UplinkSelectionRule
+from testprotocols.models.sdwan_appliance import BgpConfig, BgpPeerStatus, BgpSessionState, RuleProtocol, StaticRoute, UplinkSelectionRule
 
 logger = logging.getLogger(__name__)
 
@@ -552,3 +552,94 @@ class LinuxStaticRoutesImpl:
 
     def list_static_routes(self) -> list[StaticRoute]:
         return list(self._routes.values())
+
+
+_FRR_BGP_STATE: dict[str, BgpSessionState] = {
+    "idle": BgpSessionState.IDLE,
+    "connect": BgpSessionState.CONNECT,
+    "active": BgpSessionState.ACTIVE,
+    "opensent": BgpSessionState.OPEN_SENT,
+    "openconfirm": BgpSessionState.OPEN_CONFIRM,
+    "established": BgpSessionState.ESTABLISHED,
+}
+
+
+class LinuxBgpImpl:
+    """Concrete Bgp implementation — FRR vtysh ``router bgp``.
+
+    ``set_bgp_config`` is whole-replace: any previously configured
+    ``router bgp`` block is torn down before the new one is installed.
+    ``get_bgp_config`` returns the stored config (running-config parsing is
+    deferred); before any set it reports a disabled default. Operational
+    reads parse FRR's JSON show commands via the device's JSON-extraction
+    helper.
+    """
+
+    def __init__(self, device) -> None:
+        self._device = device
+        self._config: BgpConfig | None = None
+
+    def set_bgp_config(self, config: BgpConfig) -> None:
+        cmds = ["configure terminal"]
+        old = self._config
+        if old is not None and old.enabled:
+            cmds.append(f"no router bgp {old.as_number}")
+        if config.enabled:
+            cmds.append(f"router bgp {config.as_number}")
+            for neighbor in config.neighbors:
+                cmds.append(
+                    f" neighbor {neighbor.peer_ip} remote-as {neighbor.remote_as}"
+                )
+            if config.advertised_networks:
+                cmds.append(" address-family ipv4 unicast")
+                for network in config.advertised_networks:
+                    cmds.append(f"  network {network}")
+                cmds.append(" exit-address-family")
+            cmds.append(" exit")
+        cmds.append("exit")
+        self._device._run_vtysh(cmds)
+        self._config = config
+
+    def get_bgp_config(self) -> BgpConfig:
+        if self._config is None:
+            return BgpConfig(enabled=False, as_number=0)
+        return self._config
+
+    def get_bgp_neighbors(self) -> list[BgpPeerStatus]:
+        device = self._device
+        output = device.execute_command(
+            "vtysh -c 'show bgp ipv4 unicast summary json'"
+        )
+        data = json.loads(device._extract_json(output))
+        peers = (data.get("ipv4Unicast") or {}).get("peers") or {}
+        out: list[BgpPeerStatus] = []
+        for ip, info in peers.items():
+            raw_state = str(info.get("state", "")).lower()
+            prefixes = info.get("pfxRcd")
+            out.append(
+                BgpPeerStatus(
+                    peer_ip=ip,
+                    remote_as=int(info.get("remoteAs", 0)),
+                    state=_FRR_BGP_STATE.get(raw_state, BgpSessionState.UNKNOWN),
+                    prefixes_received=prefixes if isinstance(prefixes, int) else None,
+                )
+            )
+        return out
+
+    def get_learned_routes(self) -> list[RouteEntry]:
+        device = self._device
+        output = device.execute_command("vtysh -c 'show ip route bgp json'")
+        data = json.loads(device._extract_json(output))
+        routes: list[RouteEntry] = []
+        for prefix, entries in data.items():
+            for entry in entries:
+                nexthop = (entry.get("nexthops") or [{}])[0]
+                routes.append(
+                    RouteEntry(
+                        destination=prefix,
+                        gateway=str(nexthop.get("ip", "")),
+                        interface=str(nexthop.get("interfaceName", "")),
+                        metric=int(entry.get("metric", 0)),
+                    )
+                )
+        return routes
