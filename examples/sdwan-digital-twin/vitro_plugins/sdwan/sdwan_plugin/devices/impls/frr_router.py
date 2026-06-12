@@ -17,6 +17,7 @@ from testprotocols.models.wan_edge import (
     TrafficShapingRule,
 )
 from testprotocols.models.firewall import FirewallRule
+from testprotocols.models.sdwan_appliance import RuleProtocol, UplinkSelectionRule
 
 logger = logging.getLogger(__name__)
 
@@ -271,6 +272,7 @@ class LinuxSdwanPolicyImpl:
 
     def __init__(self, device) -> None:
         self._device = device
+        self._uplink_selection: list[UplinkSelectionRule] = []
 
     def apply_policy(self, policy: dict) -> None:
         """Apply PBR policy via FRR pbr-map, and optionally DSCP marking."""
@@ -339,6 +341,45 @@ class LinuxSdwanPolicyImpl:
     def remove_sla_policy(self, name: str) -> None:
         """Delegate to device-level SLA policy management."""
         self._device.remove_sla_policy(name)
+
+    def set_uplink_selection(self, rules: list[UplinkSelectionRule]) -> None:
+        """Apply typed steering via the existing PBR machinery (thin translation).
+
+        The twin has a single steering surface, so ``scope`` does not change
+        the mechanics; ``performance_class`` records intent only — failover on
+        this substrate comes from routing convergence plus the device-level
+        SLA machinery. The pbr-map translation currently supports a single
+        active rule matched on ``dst_cidr`` (the same limitation as
+        ``apply_policy``); richer matches and multi-rule composition are
+        follow-up work in this example.
+        """
+        if len(rules) > 1:
+            raise NotImplementedError(
+                "the pbr-map translation supports a single active steering rule"
+            )
+        for rule in rules:
+            m = rule.match
+            if (m.src_cidr, m.src_port, m.dst_port) != ("any", "any", "any") or (
+                m.protocol is not RuleProtocol.ANY
+            ):
+                raise NotImplementedError(
+                    "twin steering supports dst_cidr-only matches today"
+                )
+        for old in self._uplink_selection:
+            self.remove_policy(old.name)
+        for rule in rules:
+            self.apply_policy(
+                {
+                    "name": rule.name,
+                    "match": {"dst_prefix": rule.match.dst_cidr},
+                    "action": {"prefer_wan": rule.preferred_uplink},
+                }
+            )
+        self._uplink_selection = list(rules)
+
+    def get_uplink_selection(self) -> list[UplinkSelectionRule]:
+        """Return the rules applied via ``set_uplink_selection`` (in order)."""
+        return list(self._uplink_selection)
 
     def apply_firewall_rule(self, rule: FirewallRule) -> None:
         """Apply firewall rule via iptables.
