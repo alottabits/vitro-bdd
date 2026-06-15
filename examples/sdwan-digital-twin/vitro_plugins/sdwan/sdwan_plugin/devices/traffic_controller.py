@@ -38,7 +38,7 @@ from . import _linux_iface as _iface
 from ._connect import close_console, open_console
 
 from .impls.netem_tc import LinuxNetemImpl
-from .impls.linux_net import LinuxIpInterfaceImpl
+from .impls.linux_net import LinuxIpInterfaceImpl, LinuxPcapCaptureImpl
 
 logger = logging.getLogger(__name__)
 
@@ -68,11 +68,13 @@ class LinuxTrafficController(VitroDevice):
         self.cli = LinuxTrafficControllerCliRoute()
         self.cli.netem = LinuxNetemImpl(self)
         self.cli.ip_interface = LinuxIpInterfaceImpl(self)
+        self.cli.pcap = LinuxPcapCaptureImpl(self)
 
         # Default-route aliasing — single source of truth: default_route
         default = getattr(self, self.default_route)
         self.netem = default.netem
         self.ip_interface = default.ip_interface
+        self.pcap = default.pcap
 
     # ------------------------------------------------------------------
     # Lifecycle
