@@ -39,12 +39,19 @@ from ._connect import close_console, open_console
 
 from .impls.netem_tc import LinuxNetemImpl
 from .impls.linux_net import LinuxIpInterfaceImpl, LinuxPcapCaptureImpl
+from .impls.syslog_rsyslog import LinuxSyslogForwardingImpl
+from testprotocols import IpInterface, NetemController, PcapCapture
+from testprotocols.syslog_config import SyslogConfig
 
 logger = logging.getLogger(__name__)
 
 class LinuxTrafficControllerCliRoute:
     """CLI transport route for LinuxTrafficController."""
-    pass
+
+    netem: NetemController
+    ip_interface: IpInterface
+    pcap: PcapCapture
+    syslog: SyslogConfig
 
 class LinuxTrafficController(VitroDevice):
     """Traffic controller using tc netem on a Linux container.
@@ -69,12 +76,14 @@ class LinuxTrafficController(VitroDevice):
         self.cli.netem = LinuxNetemImpl(self)
         self.cli.ip_interface = LinuxIpInterfaceImpl(self)
         self.cli.pcap = LinuxPcapCaptureImpl(self)
+        self.cli.syslog = LinuxSyslogForwardingImpl(self)
 
         # Default-route aliasing — single source of truth: default_route
         default = getattr(self, self.default_route)
         self.netem = default.netem
         self.ip_interface = default.ip_interface
         self.pcap = default.pcap
+        self.syslog = default.syslog
 
     # ------------------------------------------------------------------
     # Lifecycle

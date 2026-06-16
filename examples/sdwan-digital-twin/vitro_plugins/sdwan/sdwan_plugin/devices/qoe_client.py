@@ -27,6 +27,7 @@ from vitro.libraries.vitro_pexpect import VitroPexpect
 
 from . import _linux_iface as _iface
 from ._connect import close_console, open_console
+from .impls.syslog_rsyslog import LinuxSyslogForwardingImpl
 from testprotocols.models.qoe import MeasurementSpec, QoEResult
 
 logger = logging.getLogger(__name__)
@@ -648,10 +649,11 @@ class PlaywrightQoeClient(VitroDevice):
         self._console: VitroPexpect | None = None
         self._simulated_ip = config.get("simulated_ip", "")
         self.qoe_browser = self._QoeBrowserImpl(self)
-        # QoeClientDevice archetype additionally requires ip_interface
-        # and dhcp_client. Wrapped over the testbed-local _linux_iface helpers.
+        # QoeClientDevice archetype additionally requires ip_interface,
+        # dhcp_client, and syslog. Wrapped over the testbed-local helpers.
         self.ip_interface = self._IpInterfaceImpl(self)
         self.dhcp_client = self._DhcpClientImpl(self)
+        self.syslog = LinuxSyslogForwardingImpl(self)
 
     # ------------------------------------------------------------------
     # Properties
