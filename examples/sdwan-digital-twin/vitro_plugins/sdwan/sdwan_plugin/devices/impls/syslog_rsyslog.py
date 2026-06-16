@@ -50,8 +50,13 @@ class LinuxSyslogForwardingImpl:
             device.execute_command(f"rm -f {_COLLECTOR_CONF}")
             device.execute_command("service rsyslog restart 2>/dev/null || true")
             return
-        content = "".join(f"*.* @{s.host}:{s.port}\n" for s in servers)
-        device.execute_command(f"printf '%s' {shlex.quote(content)} > {_COLLECTOR_CONF}")
+        # One forward action per server, rendered as a SINGLE-LINE command:
+        # these run over an interactive pexpect console that echo-matches the exact
+        # command line, so a literal newline (which would trip the shell's PS2
+        # continuation prompt) must not appear in the command text. `printf '%s\n'`
+        # emits each arg on its own line without a newline in the command itself.
+        lines = " ".join(shlex.quote(f"*.* @{s.host}:{s.port}") for s in servers)
+        device.execute_command(f"printf '%s\\n' {lines} > {_COLLECTOR_CONF}")
         device.execute_command("service rsyslog restart 2>/dev/null || true")
 
     def get_syslog_servers(self) -> list[SyslogServer]:
