@@ -197,18 +197,20 @@ class KamailioSipServerImpl:
             f"-d '{payload_json}' >/dev/null"
         )
 
-    def set_mwi_status(self, aor: str, waiting: bool) -> None:
+    def set_mwi_status(self, user: str, waiting: bool) -> None:
+        # ``user`` is the target AOR (e.g. "sip:1000@sipcenter"); the parameter
+        # name matches the SipServer protocol.
         body = (
             f"Messages-Waiting: {'yes' if waiting else 'no'}\r\n"
             f"Voice-Message: {1 if waiting else 0}/0 (0/0)\r\n"
         )
-        sender_uri = f"sip:{aor.split('@', 1)[-1]}"
+        sender_uri = f"sip:{user.split('@', 1)[-1]}"
         self._post_jsonrpc(
             {
                 "jsonrpc": "2.0",
                 "method": "pua.publish",
                 "params": [
-                    aor,
+                    user,
                     "3600",
                     "message-summary",
                     "application/simple-message-summary",
