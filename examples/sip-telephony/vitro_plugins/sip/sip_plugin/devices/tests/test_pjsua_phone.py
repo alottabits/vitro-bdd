@@ -3,7 +3,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from sip_plugin.devices.pjsua_phone import PjsuaPhone, _pjsua_cmdline
+from sip_plugin.devices.pjsua_phone import PjsuaPhone
+from sip_plugin.devices.impls.pjsua_sip import _pjsua_cmdline
 
 
 @pytest.fixture
