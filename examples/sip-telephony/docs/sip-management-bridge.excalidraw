@@ -635,7 +635,7 @@
       "width": 1100,
       "height": 18,
       "strokeColor": "#e8590c",
-      "text": "Note: palco accesses every device via docker exec (connection_type=local_cmd) per inventory.json; mgmt-bridge IPs are for diagnostics only.",
+      "text": "Note: vitro accesses every device via docker exec (connection_type=local_cmd) per inventory.json; mgmt-bridge IPs are for diagnostics only.",
       "fontSize": 12,
       "fontFamily": 5,
       "createdAt": "2026-04-27T12:56:20.019Z",

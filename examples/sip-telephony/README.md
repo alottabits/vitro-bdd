@@ -18,7 +18,7 @@ source .venv-3.12/bin/activate
 uv pip install vitro
 uv pip install -e /path/to/testprotocols/packages/testprotocols
 uv pip install -e /path/to/testprotocols/packages/testoperations
-uv pip install -e /path/to/pytest-palco   # branch: vitro (provides pytest-vitro)
+uv pip install pytest-vitro
 uv pip install -e vitro_plugins/sip/
 uv pip install "pytest-bdd>=8.1" pytest pytest-html pexpect requests
 

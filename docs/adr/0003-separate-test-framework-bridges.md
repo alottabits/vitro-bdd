@@ -22,7 +22,7 @@ There were three plausible places to put this bridge code: inside `vitro` itself
 
 Distribute one bridge **per runner**, each as its own Python package:
 
-- **`pytest-vitro`** — pytest plugin + fixtures. Currently lives on a dedicated branch of the `pytest-palco` repository pending the official release; documentation already refers to the package by its target PyPI name.
+- **`pytest-vitro`** — pytest plugin + fixtures. Released to PyPI as its own package.
 - **`robotframework-vitro`** — `VitroListener` + keyword libraries. Released as its own repo.
 
 `vitro` itself contains no runner-specific code. A future runner gets its own bridge package without forking vitro.
@@ -39,7 +39,6 @@ Distribute one bridge **per runner**, each as its own Python package:
 ### Negative
 
 - **More repositories to maintain.** Three packages (`vitro`, `pytest-vitro`, `robotframework-vitro`) instead of one bundled distribution. CI and release workflows are triplicated.
-- **`pytest-vitro` is currently unreleased.** It lives on a branch of the `pytest-palco` repository while the rename and public release are finalized. Adopters cannot `pip install pytest-vitro` from PyPI today; this ADR documents the target, not the current shelf state.
 
 ### Neutral
 

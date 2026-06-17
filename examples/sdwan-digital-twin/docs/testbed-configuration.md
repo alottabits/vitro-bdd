@@ -371,8 +371,8 @@ The environment config defines per-device defaults and named impairment presets 
 5. **TC startup** — each Traffic Controller enables IP forwarding between `eth-dut` and `eth-north`. No impairment is applied by default (`pristine` baseline).
 6. **IPsec hub** — StrongSwan starts as IKEv2 responder, awaiting tunnel initiation from the DUT.
 7. **Traffic generators** — `lan-traffic-gen` and `north-traffic-gen` add static routes for remote testbed subnets via their OVS gateway, start the iPerf3 server pool (5201–5210), and launch SSHD.
-8. **Content ingest** — `LinuxStreamingServer.palco_device_configure` invokes the in-image script `/root/scripts/ensure_streaming_content.sh`, which generates synthetic HLS content with FFmpeg and uploads to MinIO via `mc cp`. Idempotent — warm path returns in ~1–2 s.
-9. **Vitro** parses `inventory.json` + `environment.json`, instantiates devices with merged config, runs each plugin's `palco_device_boot`/`palco_device_configure` hooks, and the testbed is ready for scenarios.
+8. **Content ingest** — `LinuxStreamingServer.vitro_device_configure` invokes the in-image script `/root/scripts/ensure_streaming_content.sh`, which generates synthetic HLS content with FFmpeg and uploads to MinIO via `mc cp`. Idempotent — warm path returns in ~1–2 s.
+9. **Vitro** parses `inventory.json` + `environment.json`, instantiates devices with merged config, runs each plugin's `vitro_device_boot`/`vitro_device_configure` hooks, and the testbed is ready for scenarios.
 
 ---
 

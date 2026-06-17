@@ -64,7 +64,7 @@ services:
         environment:
             - SIP_PROXY_IPV4=172.25.1.5
             - SIP_PROXY_IPV6=2001:dead:beef:2::5
-            - SIP_DOMAIN=sipcenter.palco.com
+            - SIP_DOMAIN=sipcenter.vitro.com
             - VOICEMAIL_USER=voicemail
             - VOICEMAIL_PASSWORD=vmsecret
             - DNS_IPv4=172.25.1.2
