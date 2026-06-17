@@ -71,12 +71,13 @@ class GenieacsAcs(VitroDevice):
         self.cli.pcap = TcpdumpCapture(self)
         self.cli.file_transfer = ScpFileTransfer(self)
 
-        # Default-route aliasing — single source of truth: default_route
-        default = getattr(self, self.default_route)
-        self.tr069_server = default.tr069_server
-        self.packet_filter = default.packet_filter
-        self.pcap = default.pcap
-        self.file_transfer = default.file_transfer
+        # Default-route aliasing — explicit against the typed route holder
+        # (self.cli), NOT getattr(self, self.default_route) which the checker
+        # sees as Any. See architecture-overview.md §8.
+        self.tr069_server = self.cli.tr069_server
+        self.packet_filter = self.cli.packet_filter
+        self.pcap = self.cli.pcap
+        self.file_transfer = self.cli.file_transfer
 
     @hookimpl
     def vitro_device_boot(self, config, cmdline_args, device_manager) -> None:

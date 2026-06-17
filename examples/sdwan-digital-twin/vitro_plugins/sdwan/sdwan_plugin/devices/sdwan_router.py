@@ -107,17 +107,18 @@ class LinuxSdwanRouter(VitroDevice):
         self.cli.ip_interface = LinuxIpInterfaceImpl(self)
         self.cli.pcap = LinuxPcapCaptureImpl(self)
 
-        # Default-route aliasing — single source of truth: default_route
-        default = getattr(self, self.default_route)
-        self.routing = default.routing
-        self.wan_admin = default.wan_admin
-        self.static_routes = default.static_routes
-        self.bgp = default.bgp
-        self.sdwan_policy = default.sdwan_policy
-        self.nat = default.nat
-        self.conntrack = default.conntrack
-        self.ip_interface = default.ip_interface
-        self.pcap = default.pcap
+        # Default-route aliasing — explicit against the typed route holder
+        # (self.cli), NOT getattr(self, self.default_route) which the checker
+        # sees as Any. See architecture-overview.md §8.
+        self.routing = self.cli.routing
+        self.wan_admin = self.cli.wan_admin
+        self.static_routes = self.cli.static_routes
+        self.bgp = self.cli.bgp
+        self.sdwan_policy = self.cli.sdwan_policy
+        self.nat = self.cli.nat
+        self.conntrack = self.cli.conntrack
+        self.ip_interface = self.cli.ip_interface
+        self.pcap = self.cli.pcap
 
     def _to_physical(self, label: str) -> str:
         """Resolve WAN label to physical interface name."""

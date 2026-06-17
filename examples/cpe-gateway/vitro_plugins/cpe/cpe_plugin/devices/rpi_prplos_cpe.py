@@ -140,12 +140,6 @@ class RpiPrplosCpe(VitroDevice):
         # device_manager at step time.
         self._acs: Any = None
 
-        # Root aliases
-        self.firewall = self.cli.firewall
-        self.firewall_zones = self.cli.firewall_zones
-        self.tr069_client = self.cli.tr069_client
-        self.ip_interface = self.cli.ip_interface
-
         # CpeDevice archetype stubs (out of v1 scope).
         self.cli.device_management = _NotImplementedStub("device_management")
         self.cli.hw_console = _NotImplementedStub("hw_console")
@@ -160,28 +154,29 @@ class RpiPrplosCpe(VitroDevice):
         self.cli.conntrack = _NotImplementedStub("conntrack")
         self.cli.ntp_client = _NotImplementedStub("ntp_client")
 
-        # Default-route aliasing — single source of truth: default_route
-        default = getattr(self, self.default_route)
-        self.firewall = default.firewall
-        self.firewall_zones = default.firewall_zones
-        self.tr069_client = default.tr069_client
-        self.ip_interface = default.ip_interface
-        self.device_management = default.device_management
-        self.device_lifecycle = default.device_lifecycle
-        self.hw_console = default.hw_console
-        self.wifi_radio = default.wifi_radio
-        self.wifi_bss = default.wifi_bss
-        self.wifi_stations = default.wifi_stations
-        self.wifi_rf = default.wifi_rf
-        self.wifi_transitions = default.wifi_transitions
-        self.wifi_onboarding = default.wifi_onboarding
-        self.ip_routing = default.ip_routing
-        self.nat = default.nat
-        self.conntrack = default.conntrack
-        self.ntp_client = default.ntp_client
-        self.network_probe = default.network_probe
-        self.wan_endpoint = default.wan_endpoint
-        self.lan_endpoint = default.lan_endpoint
+        # Default-route aliasing — explicit against the typed route holder
+        # (self.cli), NOT getattr(self, self.default_route) which the checker
+        # sees as Any. See architecture-overview.md §8.
+        self.firewall = self.cli.firewall
+        self.firewall_zones = self.cli.firewall_zones
+        self.tr069_client = self.cli.tr069_client
+        self.ip_interface = self.cli.ip_interface
+        self.device_management = self.cli.device_management
+        self.device_lifecycle = self.cli.device_lifecycle
+        self.hw_console = self.cli.hw_console
+        self.wifi_radio = self.cli.wifi_radio
+        self.wifi_bss = self.cli.wifi_bss
+        self.wifi_stations = self.cli.wifi_stations
+        self.wifi_rf = self.cli.wifi_rf
+        self.wifi_transitions = self.cli.wifi_transitions
+        self.wifi_onboarding = self.cli.wifi_onboarding
+        self.ip_routing = self.cli.ip_routing
+        self.nat = self.cli.nat
+        self.conntrack = self.cli.conntrack
+        self.ntp_client = self.cli.ntp_client
+        self.network_probe = self.cli.network_probe
+        self.wan_endpoint = self.cli.wan_endpoint
+        self.lan_endpoint = self.cli.lan_endpoint
 
     # ------------------------------------------------------------------
     # Lifecycle hooks

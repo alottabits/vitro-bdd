@@ -78,12 +78,13 @@ class LinuxTrafficController(VitroDevice):
         self.cli.pcap = LinuxPcapCaptureImpl(self)
         self.cli.syslog = LinuxSyslogForwardingImpl(self)
 
-        # Default-route aliasing — single source of truth: default_route
-        default = getattr(self, self.default_route)
-        self.netem = default.netem
-        self.ip_interface = default.ip_interface
-        self.pcap = default.pcap
-        self.syslog = default.syslog
+        # Default-route aliasing — explicit against the typed route holder
+        # (self.cli), NOT getattr(self, self.default_route) which the checker
+        # sees as Any. See architecture-overview.md §8.
+        self.netem = self.cli.netem
+        self.ip_interface = self.cli.ip_interface
+        self.pcap = self.cli.pcap
+        self.syslog = self.cli.syslog
 
     # ------------------------------------------------------------------
     # Lifecycle

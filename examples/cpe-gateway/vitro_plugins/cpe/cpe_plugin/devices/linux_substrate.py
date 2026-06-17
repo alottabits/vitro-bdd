@@ -124,26 +124,27 @@ class WanServer(VitroDevice):
         self.cli.network_probe = NcNetworkProbeImpl(self)
         self.cli.data_plane_endpoint = InventoryDataPlaneEndpoint(self)
 
-        # Default-route aliasing — single source of truth: default_route
-        default = getattr(self, self.default_route)
-        self.ip_interface = default.ip_interface
-        self.ip_routing = default.ip_routing
-        self.dhcp_client = default.dhcp_client
-        self.http_client = default.http_client
-        self.http_server = default.http_server
-        self.dns_client = default.dns_client
-        self.iperf_client = default.iperf_client
-        self.iperf_server = default.iperf_server
-        self.pcap = default.pcap
-        self.ntp_client = default.ntp_client
-        self.nmap_scanner = default.nmap_scanner
-        self.file_transfer = default.file_transfer
-        self.snmp_client = default.snmp_client
-        self.packet_filter = default.packet_filter
-        self.nat = default.nat
-        self.conntrack = default.conntrack
-        self.network_probe = default.network_probe
-        self.data_plane_endpoint = default.data_plane_endpoint
+        # Default-route aliasing — explicit against the typed route holder
+        # (self.cli), NOT getattr(self, self.default_route) which the checker
+        # sees as Any. See architecture-overview.md §8.
+        self.ip_interface = self.cli.ip_interface
+        self.ip_routing = self.cli.ip_routing
+        self.dhcp_client = self.cli.dhcp_client
+        self.http_client = self.cli.http_client
+        self.http_server = self.cli.http_server
+        self.dns_client = self.cli.dns_client
+        self.iperf_client = self.cli.iperf_client
+        self.iperf_server = self.cli.iperf_server
+        self.pcap = self.cli.pcap
+        self.ntp_client = self.cli.ntp_client
+        self.nmap_scanner = self.cli.nmap_scanner
+        self.file_transfer = self.cli.file_transfer
+        self.snmp_client = self.cli.snmp_client
+        self.packet_filter = self.cli.packet_filter
+        self.nat = self.cli.nat
+        self.conntrack = self.cli.conntrack
+        self.network_probe = self.cli.network_probe
+        self.data_plane_endpoint = self.cli.data_plane_endpoint
 
     @hookimpl
     def vitro_device_boot(self, config, cmdline_args, device_manager) -> None:
@@ -252,27 +253,28 @@ class LanClient(VitroDevice):
             self, config.get("data_plane_iface", "eth0")
         )
 
-        # Default-route aliasing — single source of truth: default_route
-        default = getattr(self, self.default_route)
-        self.ip_interface = default.ip_interface
-        self.ip_routing = default.ip_routing
-        self.dhcp_client = default.dhcp_client
-        self.http_client = default.http_client
-        self.http_server = default.http_server
-        self.dns_client = default.dns_client
-        self.iperf_client = default.iperf_client
-        self.iperf_server = default.iperf_server
-        self.pcap = default.pcap
-        self.upnp_client = default.upnp_client
-        self.multicast_client = default.multicast_client
-        self.ntp_client = default.ntp_client
-        self.nmap_scanner = default.nmap_scanner
-        self.file_transfer = default.file_transfer
-        self.packet_filter = default.packet_filter
-        self.arp_client = default.arp_client
-        self.vlan_client = default.vlan_client
-        self.network_probe = default.network_probe
-        self.data_plane_endpoint = default.data_plane_endpoint
+        # Default-route aliasing — explicit against the typed route holder
+        # (self.cli), NOT getattr(self, self.default_route) which the checker
+        # sees as Any. See architecture-overview.md §8.
+        self.ip_interface = self.cli.ip_interface
+        self.ip_routing = self.cli.ip_routing
+        self.dhcp_client = self.cli.dhcp_client
+        self.http_client = self.cli.http_client
+        self.http_server = self.cli.http_server
+        self.dns_client = self.cli.dns_client
+        self.iperf_client = self.cli.iperf_client
+        self.iperf_server = self.cli.iperf_server
+        self.pcap = self.cli.pcap
+        self.upnp_client = self.cli.upnp_client
+        self.multicast_client = self.cli.multicast_client
+        self.ntp_client = self.cli.ntp_client
+        self.nmap_scanner = self.cli.nmap_scanner
+        self.file_transfer = self.cli.file_transfer
+        self.packet_filter = self.cli.packet_filter
+        self.arp_client = self.cli.arp_client
+        self.vlan_client = self.cli.vlan_client
+        self.network_probe = self.cli.network_probe
+        self.data_plane_endpoint = self.cli.data_plane_endpoint
 
     @hookimpl
     def vitro_device_boot(self, config, cmdline_args, device_manager) -> None:

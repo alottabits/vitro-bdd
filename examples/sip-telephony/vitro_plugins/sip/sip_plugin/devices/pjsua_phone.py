@@ -66,11 +66,12 @@ class PjsuaPhone(VitroDevice):
         self.cli.ip_interface = LinuxIpInterfaceImpl(self)
         self.cli.dhcp_client = LinuxDhcpClientImpl(self)
 
-        # Default-route aliasing — single source of truth: default_route
-        default = getattr(self, self.default_route)
-        self.sip_phone = default.sip_phone
-        self.ip_interface = default.ip_interface
-        self.dhcp_client = default.dhcp_client
+        # Default-route aliasing — explicit against the typed route holder
+        # (self.cli), NOT getattr(self, self.default_route) which the checker
+        # sees as Any. See architecture-overview.md §8.
+        self.sip_phone = self.cli.sip_phone
+        self.ip_interface = self.cli.ip_interface
+        self.dhcp_client = self.cli.dhcp_client
 
     # Lifecycle
     @hookimpl
