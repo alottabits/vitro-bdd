@@ -45,8 +45,6 @@ class LinuxStreamingServer(VitroDevice):
                   Defaults to ``"default"`` if absent.
     """
 
-    device_type = "linux_streaming_server"
-
     def __init__(self, config: dict, cmdline_args: Namespace) -> None:
         super().__init__(config, cmdline_args)
         self._video_id: str = config.get("video_id", "default")

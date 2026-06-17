@@ -94,7 +94,6 @@ class WanServer(VitroDevice):
     plain ``curl`` shell-outs — no need for the rich Protocol surface.
     """
 
-    device_type: ClassVar[str] = "linux_wan_server"
     routes: ClassVar[tuple[str, ...]] = ("cli",)
     default_route: ClassVar[str] = "cli"
 
@@ -217,7 +216,6 @@ class LanClient(VitroDevice):
     ``python3 -m http.server`` — no need for the rich Protocol surface.
     """
 
-    device_type: ClassVar[str] = "linux_lan_client"
     routes: ClassVar[tuple[str, ...]] = ("cli",)
     default_route: ClassVar[str] = "cli"
 

@@ -52,7 +52,6 @@ class GenieacsAcsCliRoute:
 class GenieacsAcs(VitroDevice):
     """GenieACS driver — TR-069 NBI in front of MongoDB-backed inventory."""
 
-    device_type = "linux_acs"
     routes: ClassVar[tuple[str, ...]] = ("cli",)
     default_route: ClassVar[str] = "cli"
 

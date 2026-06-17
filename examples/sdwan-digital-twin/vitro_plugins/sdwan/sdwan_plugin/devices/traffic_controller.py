@@ -61,7 +61,6 @@ class LinuxTrafficController(VitroDevice):
         ``tc_interfaces`` section (e.g. {"eth-north": {...}, "eth-dut": {...}}).
     """
 
-    device_type = "linux_traffic_controller"
     routes: ClassVar[tuple[str, ...]] = ("cli",)
     default_route: ClassVar[str] = "cli"
 

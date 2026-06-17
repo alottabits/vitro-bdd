@@ -74,7 +74,6 @@ class LinuxSdwanRouter(VitroDevice):
         sla_defaults: dict with SLA thresholds and probe parameters
     """
 
-    device_type = "linux_sdwan_router"
     routes: ClassVar[tuple[str, ...]] = ("cli",)
     default_route: ClassVar[str] = "cli"
 

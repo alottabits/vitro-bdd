@@ -111,7 +111,6 @@ class RpiPrplosCpeCliRoute:
 class RpiPrplosCpe(VitroDevice):
     """RPi 4 prplOS CPE driver (serial console + UCI)."""
 
-    device_type: ClassVar[str] = "linux_cpe"
     routes: ClassVar[tuple[str, ...]] = ("cli",)
     default_route: ClassVar[str] = "cli"
 

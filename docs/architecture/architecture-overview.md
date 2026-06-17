@@ -160,7 +160,6 @@ class RpiPrplosCpeCliRoute:
     pass
 
 class RpiPrplosCpe(VitroDevice):
-    device_type = "linux_cpe"
     routes: ClassVar[tuple[str, ...]] = ("cli",)
     default_route: ClassVar[str] = "cli"
 
@@ -251,8 +250,6 @@ A driver inherits **only `VitroDevice`** (vitro's lifecycle base) and assigns ca
 from vitro.devices.base_devices.vitro_device import VitroDevice
 
 class CpeWithSipPhone(VitroDevice):
-    device_type = "linux_cpe_with_sip_phone"
-
     def __init__(self, config, cmdline_args):
         super().__init__(config, cmdline_args)
         self.firewall  = _FirewallImpl(self)    # satisfies Firewall

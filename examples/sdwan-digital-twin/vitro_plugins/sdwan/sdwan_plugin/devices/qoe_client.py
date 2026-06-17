@@ -642,8 +642,6 @@ class PlaywrightQoeClient(VitroDevice):
         simulated_ip: LAN-side IP for traffic sourcing
     """
 
-    device_type = "linux_qoe_client"
-
     def __init__(self, config: dict, cmdline_args: Namespace) -> None:
         super().__init__(config, cmdline_args)
         self._console: VitroPexpect | None = None

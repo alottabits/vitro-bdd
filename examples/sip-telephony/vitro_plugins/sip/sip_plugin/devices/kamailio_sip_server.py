@@ -56,7 +56,6 @@ class KamailioCliRoute:
 class KamailioSipServer(VitroDevice):
     """Kamailio SIP server device driver."""
 
-    device_type = "linux_sip_server"
     routes: ClassVar[tuple[str, ...]] = ("cli",)
     default_route: ClassVar[str] = "cli"
 

@@ -55,8 +55,6 @@ class IperfTrafficGenerator(VitroDevice):
         simulated_ip: IP address for traffic sourcing
     """
 
-    device_type = "iperf_traffic_generator"
-
     def __init__(self, config: dict, cmdline_args: Namespace) -> None:
         super().__init__(config, cmdline_args)
         self._console: VitroPexpect | None = None

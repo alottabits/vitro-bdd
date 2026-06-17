@@ -47,7 +47,6 @@ class PjsuaCliRoute:
 class PjsuaPhone(VitroDevice):
     """pjsua SIP phone device driver."""
 
-    device_type = "linux_sip_phone"
     routes: ClassVar[tuple[str, ...]] = ("cli",)
     default_route: ClassVar[str] = "cli"
 
