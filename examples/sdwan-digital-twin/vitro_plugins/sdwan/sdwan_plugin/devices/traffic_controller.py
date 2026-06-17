@@ -16,8 +16,6 @@ restores each interface to its pre-injection kernel state after
 ``duration_ms``.  Concurrent calls to ``set_impairment_profile``,
 ``set_interface_profile``, ``clear``, or a new ``inject_transient`` cancel the
 pending restore before proceeding.
-
-Reference: /home/rjvisser/projects/req-tst/boardfarm/boardfarm3/devices/linux_traffic_controller.py
 """
 
 from __future__ import annotations

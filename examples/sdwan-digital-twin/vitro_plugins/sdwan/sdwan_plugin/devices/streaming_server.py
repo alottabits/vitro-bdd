@@ -6,9 +6,9 @@ container running nginx (HLS proxy) + the
 idempotent FFmpeg + ``mc cp`` seeding script at
 ``/root/scripts/ensure_streaming_content.sh``.
 
-Reference:
-- /home/rjvisser/projects/req-tst/boardfarm-bdd-components/components/streaming-server/resources/scripts/ensure_streaming_content.sh
-- /home/rjvisser/projects/req-tst/vitro-bdd/docs/superpowers/specs/2026-04-19-streaming-server-template-and-driver.md
+The streaming-server image is published at
+``ghcr.io/alottabits/test-components/streaming-server`` and ships that
+seeding script in-image.
 """
 
 from __future__ import annotations

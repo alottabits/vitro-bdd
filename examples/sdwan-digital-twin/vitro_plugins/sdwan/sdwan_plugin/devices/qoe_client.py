@@ -6,8 +6,6 @@ JavaScript), and stdlib urllib.request for streaming (HLS) measurements.
 
 All remote scripts use only Python stdlib + Playwright — no extra packages
 (httpx, websocket, etc.) are required in the Docker container.
-
-Reference: /home/rjvisser/projects/req-tst/boardfarm/boardfarm3/devices/playwright_qoe_client.py
 """
 
 from __future__ import annotations

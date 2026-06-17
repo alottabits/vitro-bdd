@@ -2,9 +2,9 @@
 
 Phase 3 Task 15 ships only the stubs (every method raises
 NotImplementedError pointing at the task that fills it). Tasks 16–19
-port the actual UCI command sequences from
-``boardfarm/boardfarm3/devices/rpiprplos_cpe.py`` (class
-``RPiPrplOSSW``) — adapting from boardfarm's pexpect+ubus pattern to
+port the actual UCI command sequences from boardfarm3's
+``RPiPrplOSSW`` class (``boardfarm3.devices.rpiprplos_cpe``) — adapting
+from boardfarm's pexpect+ubus pattern to
 vitro's ``device.execute_command`` over the serial console.
 
 Per the console-only scope addendum the test code drives the CPE

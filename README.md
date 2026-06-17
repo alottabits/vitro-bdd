@@ -1,10 +1,9 @@
 # Vitro BDD — Lean, Composable Test Automation Examples
 
-This repository hosts end-to-end automation examples built on **Vitro**,
-**testprotocols** (the CTRL artifact: capability + device protocols and
-operations), and **vitro-linux-bases** (reference Linux-substrate glue) —
-a lean, per-testbed plugin model that draws on a framework-neutral pool
-of standardized contracts. Each example covers a single application domain
+This repository hosts end-to-end automation examples built on **Vitro**
+and **testprotocols** (the CTRL artifact: capability + device protocols and
+operations) — a lean, per-testbed plugin model that draws on a
+framework-neutral pool of standardized contracts. Each example covers a single application domain
 and ships as a fully autonomous testbed: docker-compose stack, configuration,
 plugin code, BDD scenarios, and its own documentation, all in one tree.
 
@@ -32,7 +31,7 @@ is how device drivers, templates, and operations are organised.
 | Plugins | One bundled monolith | One per testbed, lean |
 | Templates | Monolithic (LAN, WAN, CPE…) | Domain-role, composed by namespace |
 | Contract mechanism | ABC inheritance (Template base) | `typing.Protocol` (structural satisfaction; no ABC) |
-| Common pool | `boardfarm3.use_cases` | `testprotocols` (CTRL: protocols + operations) + `vitro-linux-bases` (reference glue) |
+| Common pool | `boardfarm3.use_cases` | `testprotocols` (CTRL: protocols + operations) |
 | Device drivers | Multiple inheritance | Composition (capability impl per namespace) |
 
 ---
@@ -46,7 +45,7 @@ bottom track that synthesizes the product and runs the tests:
 **Spec / contracts track**
 
 1. **Collaborative Markdown Definition (CMD)** Define system behaviour with
-   system-level use cases (`requirements/` inside each example).
+   system-level use cases (`test_suites/system_use_cases/` inside each example).
 2. **Test Automation Bridge (TAB)** Use AI, with a Human in the Loop, to
    generate BDD scenarios, automated step / keyword definitions, and unit
    tests from the system requirements.
@@ -82,11 +81,11 @@ Tests follow the same five-layer architectural pattern regardless of runner:
 <img src="./Excalidraw/software_architecture.svg" alt="Software Architecture" width="60%">
 
 The layers, in order: L0 system use cases (Markdown) → L1 Gherkin features →
-L2 step definitions → L3 operations → L4 protocols (capability + device) →
-L5 implementation bases → L6 device drivers. L3 and L4 live in
-`testprotocols` (CTRL artifact, framework-neutral); L5 lives in
-`vitro-linux-bases` (reference glue, consumer-owned); L0–L2 and L6 (drivers)
-live in each example.
+L2 step definitions → L3 operations → L4 protocols (capability + device).
+L3 and L4 live in `testprotocols` (CTRL artifact, framework-neutral); L0–L2
+live in each example. The per-testbed plugin's device drivers form the runtime
+**Testbed Implementation** that structurally satisfies the L4 protocols
+(see [`docs/architecture/architecture-overview.md`](docs/architecture/architecture-overview.md)).
 
 ---
 
@@ -156,8 +155,9 @@ At the top level you need:
 
 - **Python 3.12** or newer
 - **Docker** with the `compose` plugin
-- A local clone of `vitro`, `testprotocols`, `vitro-linux-bases`, and
-  `pytest-vitro`, installed in editable mode into the example's virtualenv
+- The test packages in each example's virtualenv: `vitro` and `pytest-vitro`
+  from PyPI, plus `testprotocols` / `testoperations` (see each example's
+  README for the exact install sequence)
 
 Refer to the README inside each example directory for the exact sequence
 (testbed CA generation, docker compose bring-up, pytest invocation).

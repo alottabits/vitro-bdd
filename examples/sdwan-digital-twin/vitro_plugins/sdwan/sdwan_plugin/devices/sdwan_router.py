@@ -2,8 +2,6 @@
 
 Ported from boardfarm3.devices.linux_sdwan_router.LinuxSDWANRouter.
 Implements Router template (composition model) using FRR + Linux kernel networking.
-
-Reference: /home/rjvisser/projects/req-tst/boardfarm/boardfarm3/devices/linux_sdwan_router.py
 """
 
 from __future__ import annotations

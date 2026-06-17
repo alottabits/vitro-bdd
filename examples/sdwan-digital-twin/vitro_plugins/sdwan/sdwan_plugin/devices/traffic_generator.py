@@ -17,8 +17,6 @@ by spawning background iPerf3 client processes on demand.
 Each :meth:`start_traffic` call spawns an independent iPerf3 client process with its
 own result file, identified by a ``flow_id``.  Multiple flows can run concurrently
 from a single device instance.
-
-Reference: /home/rjvisser/projects/req-tst/boardfarm/boardfarm3/devices/iperf_traffic_generator.py
 """
 
 from __future__ import annotations

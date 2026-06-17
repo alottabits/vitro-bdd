@@ -1,7 +1,6 @@
 name: vitro-bdd-cpe
 ---
-# Console-only cpe-gateway testbed — pared-down from
-# boardfarm-bdd/raikou/docker-compose-openwrt.yaml. Drops sipcenter +
+# Console-only cpe-gateway testbed. Drops sipcenter +
 # the three phone containers (voice scope; not exercised here). Keeps
 # router/wan/lan/dhcp + acs/mongo so the prplOS RPi CPE is provisioned
 # at boot via TR-069 like in a real deployment — even though the test

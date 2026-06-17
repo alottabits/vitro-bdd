@@ -1,6 +1,6 @@
 """Kamailio + RTPEngine SIP server device driver.
 
-Adapted from boardfarm3/devices/kamailio.py. Implements
+Adapted from boardfarm3.devices.kamailio. Implements
 testprotocols.SipServer over a local_cmd (docker exec) connection to
 the ``sipcenter`` container from the SIP testbed compose file.
 

@@ -1,6 +1,6 @@
 """pjsua-based SIP phone device driver.
 
-Adapted from boardfarm3/devices/pjsip_phone.py. Implements the
+Adapted from boardfarm3.devices.pjsip_phone. Implements the
 testprotocols.SipPhone contract (v0.2.0 — 40 abstract methods including
 MWI, presence, and offline-message observers) using a pjsua CLI running
 inside a Linux container reachable via local_cmd (docker exec).

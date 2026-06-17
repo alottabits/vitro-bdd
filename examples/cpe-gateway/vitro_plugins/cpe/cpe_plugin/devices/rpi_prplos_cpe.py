@@ -18,14 +18,13 @@ Boot orchestration (Tasks 16–20 fill in the bodies):
 * ``vitro_device_boot`` — open console; look up ACS via device_manager;
   if the CPE isn't yet registered with the ACS, issue a console
   ``reboot`` and wait for the Boot Inform. This mirrors boardfarm's
-  ``RPiPrplOSCPE.boardfarm_device_boot`` pattern (see
-  ``boardfarm3/devices/rpiprplos_cpe.py`` lines 1167–1232) but without
+  ``RPiPrplOSCPE.boardfarm_device_boot`` pattern, but without
   the full provisioning / management-server-configure dance — our
   prplOS image already has CWMP configured to point at our ACS.
 * ``vitro_skip_boot`` — open console only, no reboot, no ACS dance.
   For when the testbed was brought up earlier and the user just wants
   to run tests against current state. Matches boardfarm's
-  ``boardfarm_skip_boot`` (same file, line 1292).
+  ``boardfarm_skip_boot``.
 """
 
 from __future__ import annotations
@@ -188,7 +187,7 @@ class RpiPrplosCpe(VitroDevice):
         the ACS if one is present).
 
         Matches boardfarm's RPiPrplOSCPE.boardfarm_device_boot semantic
-        (see boardfarm3/devices/rpiprplos_cpe.py:1167) — full boot
+        — full boot
         guarantees a clean post-reboot state. Use ``--skip-boot`` to
         bypass when you just want to attach to the running testbed.
 

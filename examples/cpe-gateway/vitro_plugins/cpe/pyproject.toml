@@ -10,7 +10,7 @@ dependencies = [
     "vitro",
     "testprotocols",
     "pexpect>=4.9",
-    "httpx>=0.27",  # GenieACS NBI client; mirrors boardfarm3/devices/genie_acs.py
+    "httpx>=0.27",  # GenieACS NBI client
 ]
 
 [project.entry-points."vitro"]

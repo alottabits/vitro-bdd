@@ -1,8 +1,7 @@
 """Per-capability implementations for the GenieACS-backed ACS driver.
 
-Ports the GenieACS NBI REST + RPC logic from
-``boardfarm/boardfarm3/devices/genie_acs.py`` (class ``GenieAcsNBI``,
-lines 44–498). The boardfarm class hierarchy doesn't translate
+Ports the GenieACS NBI REST + RPC logic from boardfarm3's
+``GenieAcsNBI`` class (``boardfarm3.devices.genie_acs``). The boardfarm class hierarchy doesn't translate
 (boardfarm's ``LinuxDevice`` becomes vitro's ``VitroDevice``;
 boardfarm's ``ACSNBI`` template becomes the per-method signatures in
 ``testprotocols.tr069_server.Tr069Server``) so we adapt rather than

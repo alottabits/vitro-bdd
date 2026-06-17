@@ -1,8 +1,8 @@
 """Step definitions for SD-WAN WAN failover scenarios.
 
-Ported from boardfarm-bdd/tests/step_defs/sdwan_steps.py.
-Device interaction uses vitro-commons templates (via namespaced composition)
-and vitro-operations for multi-step business logic.
+Ported from boardfarm-bdd's SD-WAN step definitions.
+Device interaction uses testprotocols capability protocols (via namespaced
+composition) and testoperations for multi-step business logic.
 
 Changes from previous sdwan_plugin.operations version:
   - Imports models from testprotocols.models
