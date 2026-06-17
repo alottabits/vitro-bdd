@@ -26,6 +26,7 @@ from typing import ClassVar
 from vitro import hookimpl
 from vitro.devices.base_devices.vitro_device import VitroDevice
 from vitro.libraries.vitro_pexpect import VitroPexpect
+from testprotocols import DhcpClient, IpInterface, SipPhone
 
 from . import _linux_iface as _iface
 from ._connect import close_console, open_console
@@ -37,7 +38,10 @@ logger = logging.getLogger(__name__)
 
 class PjsuaCliRoute:
     """CLI transport route for the PjsuaPhone."""
-    pass
+
+    sip_phone: SipPhone
+    ip_interface: IpInterface
+    dhcp_client: DhcpClient
 
 
 class PjsuaPhone(VitroDevice):

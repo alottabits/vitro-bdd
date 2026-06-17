@@ -25,6 +25,17 @@ from . import _linux_iface as _iface
 from ._connect import close_console, open_console, write_file_to_device
 from testprotocols.models.firewall import NatRule
 from testprotocols.models.wan_edge import SLAPolicy
+from testprotocols import (
+    Bgp,
+    Conntrack,
+    IpInterface,
+    Nat,
+    PcapCapture,
+    Router,
+    SdwanPolicyManager,
+    StaticRoutes,
+)
+from testprotocols.wan_link_admin import WanLinkAdmin
 
 from .impls.frr_router import LinuxBgpImpl, LinuxFrrRouterImpl, LinuxSdwanPolicyImpl, LinuxStaticRoutesImpl
 from .impls.linux_firewall import LinuxNatImpl, LinuxConntrackImpl
@@ -39,7 +50,16 @@ _FRR_POLL_INTERVAL_S = 2
 
 class LinuxSdwanRouterCliRoute:
     """CLI transport route for LinuxSdwanRouter."""
-    pass
+
+    routing: Router
+    wan_admin: WanLinkAdmin
+    static_routes: StaticRoutes
+    bgp: Bgp
+    sdwan_policy: SdwanPolicyManager
+    nat: Nat
+    conntrack: Conntrack
+    ip_interface: IpInterface
+    pcap: PcapCapture
 
 
 class LinuxSdwanRouter(VitroDevice):
@@ -94,11 +114,13 @@ class LinuxSdwanRouter(VitroDevice):
 
         # Route setup
         self.cli = LinuxSdwanRouterCliRoute()
-        self.cli.routing = LinuxFrrRouterImpl(self)
         # One impl object satisfies both Router (reads) and WanLinkAdmin
         # (bring_wan_up/down) — testprotocols split them 2026-06-12 so the
         # appliance archetype is not forced to carry link admin (SPLITS.md).
-        self.cli.wan_admin = self.cli.routing
+        # Bind it via a single concrete local so both typed slots check.
+        _frr_router = LinuxFrrRouterImpl(self)
+        self.cli.routing = _frr_router
+        self.cli.wan_admin = _frr_router
         self.cli.static_routes = LinuxStaticRoutesImpl(self)
         self.cli.bgp = LinuxBgpImpl(self)
         self.cli.sdwan_policy = LinuxSdwanPolicyImpl(self)
