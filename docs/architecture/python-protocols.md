@@ -225,9 +225,11 @@ class MySpecialDevice:                 # NOTE: does NOT inherit AcsDevice
         self.api = _Api()              # API transport ("route")
 
         # default-route alias: the device root points at the API route's capability.
-        # Hardcoded here for clarity; production drivers resolve it dynamically from a
-        # `default_route` class var — `default = getattr(self, self.default_route)` —
-        # so the default transport is configuration-driven (architecture-overview.md §8).
+        # Assign EXPLICITLY against the typed route holder (self.api), one capability
+        # at a time — NOT getattr(self, self.default_route), which the type checker
+        # sees as Any and which would silently un-type this root attribute. Production
+        # drivers keep a `default_route` class var for discovery but still alias
+        # explicitly (architecture-overview.md §8, "Explicit default-route aliasing").
         self.tr_069_server = self.api.tr_069_server
 ```
 
@@ -321,6 +323,11 @@ The conceptual moves are identical at both scales:
   not off the device root.
 - **Prefer the default route** (`device.firewall`); pin a route (`device.cli.firewall`)
   only when the test genuinely needs that transport.
+- **Alias the default route explicitly** in the driver — `self.firewall = self.cli.firewall`,
+  one capability per line against the typed route holder. Never
+  `getattr(self, self.default_route)`: a string-named lookup is `Any` to the
+  checker, so it silently un-types every root capability — the exact path tests use
+  most. (architecture-overview.md §8.)
 - **Don't reach for `Generic`/`TypeVar` reflexively** — add it only when a return
   type legitimately varies by implementation.
 - **Run the type checker.** Structural typing only protects you if mypy / pyright

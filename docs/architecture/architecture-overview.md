@@ -172,9 +172,12 @@ class RpiPrplosCpe(VitroDevice):
         self.cli.firewall = UciFirewall(self)    # satisfies Firewall
         # ... other capability impls assigned to self.cli ...
 
-        # Default-route aliasing
-        default = getattr(self, self.default_route)
-        self.firewall = default.firewall
+        # Default-route aliasing — explicit, one line per capability, assigned
+        # against the typed route holder (self.cli), NOT
+        # getattr(self, self.default_route). The typed path keeps each root
+        # capability statically checkable (see §8, "Explicit default-route aliasing").
+        self.firewall = self.cli.firewall
+        # ... self.routing = self.cli.routing, etc. ...
 
     @hookimpl
     def vitro_device_boot(self):
@@ -278,6 +281,46 @@ device.firewall.add_rule(chain, rule)              # default route — terse
 device.tr069.firewall.add_rule(chain, rule)        # pinned route — explicit
 for r in device.routes: getattr(device, r).firewall  # parity over all routes
 ```
+
+### Explicit default-route aliasing (do not use `getattr`)
+
+The default-route alias in a driver's `__init__` must be assigned **explicitly,
+one capability at a time, against the typed route holder** — never via a dynamic
+lookup off the `default_route` string:
+
+```python
+self.firewall = self.cli.firewall        # ✅ typed: self.cli.firewall is Firewall
+self.routing  = self.cli.routing         # ✅ each root attribute keeps its type
+```
+
+```python
+default = getattr(self, self.default_route)   # ❌ returns Any — the route's type is lost
+self.firewall = default.firewall              # ❌ default.firewall is Any → root attr untyped
+```
+
+`getattr(self, self.default_route)` resolves an attribute named by a **runtime
+string**, so the type checker cannot know which route holder comes back — the
+result is `Any`, and every capability aliased off it (`default.firewall`,
+`default.routing`) is `Any` too. The device-root capabilities are exactly the
+ones step definitions reach through the terse default-route access
+(`device.firewall…`), so the dynamic form silently switches off mypy / pyright on
+the framework's most-used access path: a misspelled capability, a wrong
+signature, or a capability missing at the root all slip through. The registration
+`isinstance` gate checks attribute **presence** only, not type — it is not a
+backstop for this.
+
+Assigning against the concretely-typed route holder (`self.cli`) instead keeps
+the whole chain checked: `self.cli.firewall` carries the declared `Firewall`
+type, the assignment is verified, the root attribute stays precisely typed, and
+IDEs keep autocomplete and go-to-definition. The cost is a few explicit lines and
+naming the default route in code rather than reading it from the string — a
+deliberate trade, because **type safety here is load-bearing, not advisory**
+(Quality Goal 4). Keep the `routes` / `default_route` class vars for declarative
+discovery, and keep the explicitly-aliased route in step with `default_route`;
+just do the *aliasing* itself explicitly. (Note this is distinct from the parity
+loop above: `for r in device.routes: getattr(device, r)…` is deliberately generic
+test-side introspection over *all* routes, where `Any` is the right and expected
+type — the rule here is only about the driver's per-capability root alias.)
 
 ### Operations discipline
 

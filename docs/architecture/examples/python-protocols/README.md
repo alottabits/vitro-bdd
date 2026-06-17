@@ -48,6 +48,30 @@ Try breaking it to see the guarantee work: change `gpv` in `my_device.py` to ret
 an `int`, and pyright fails at the slot assignment in `_Gui` / `_Api` — the impl no
 longer satisfies `_P_Tr069server`.
 
+## Why the default-route alias is assigned explicitly
+
+`my_device.py` aliases the default route with a plain, typed assignment:
+
+```python
+self.tr_069_server = self.api.tr_069_server   # self.api.tr_069_server is _P_Tr069server
+```
+
+This is deliberate, and it is the pattern production drivers should follow. The
+tempting alternative — resolving the route dynamically from a `default_route`
+string with `getattr(self, self.default_route)` — returns a value the type checker
+sees as `Any`, so the aliased root capability (`self.tr_069_server`) loses its type
+and pyright can no longer verify it. Because static type checking is the
+load-bearing conformance guarantee here — the whole point of this example — the
+alias is assigned against the **typed** route holder (`self.api`) so the root
+attribute stays checkable end to end.
+
+You can confirm it the same way as the break-it demo above: the explicit
+`self.api.tr_069_server` assignment is re-verified by pyright, whereas a
+`getattr`-based alias would pass pyright silently even if the capability were
+missing or misshapen at the root. See
+[`architecture-overview.md`](../../architecture-overview.md) §8, "Explicit default-route
+aliasing", for the full rationale.
+
 ## Isolation from the real test runners
 
 `test_device.py` is named to mirror real test-suite layout, which means a repo-root

@@ -28,7 +28,9 @@ class MySpecialDevice:                 # NOTE: does NOT inherit AcsDevice
         self.api = _Api()              # API transport ("route")
 
         # default-route alias: the device root points at the API route's capability.
-        # Hardcoded here for clarity; production drivers resolve it dynamically from a
-        # `default_route` class var — `default = getattr(self, self.default_route)` —
-        # so the default transport is configuration-driven (architecture-overview.md §8).
+        # Assign EXPLICITLY against the typed route holder (self.api), one capability
+        # at a time — NOT getattr(self, self.default_route), which the type checker
+        # sees as Any and which would silently un-type this root attribute. Production
+        # drivers keep a `default_route` class var for discovery but still alias
+        # explicitly (architecture-overview.md §8, "Explicit default-route aliasing").
         self.tr_069_server = self.api.tr_069_server
