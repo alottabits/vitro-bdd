@@ -2,6 +2,9 @@
 name = "vitro-sdwan"
 version = "0.1.0"
 description = "Vitro plugin for SD-WAN digital twin testing"
+license = "Apache-2.0"
+authors = [{ name = "Alottabits", email = "rjvisser@alottabits.com" }]
+maintainers = [{ name = "Alottabits", email = "rjvisser@alottabits.com" }]
 requires-python = ">=3.11"
 dependencies = [
     "vitro",
