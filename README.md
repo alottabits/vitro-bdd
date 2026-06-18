@@ -95,7 +95,7 @@ Examples are organised around the domain clusters of `testprotocols`. Each
 domain owns a coherent set of action categories; examples populate them as
 they are built.
 
-### 1. Residential & Business Gateway (CPE) — *planned*
+### 1. Residential & Business Gateway (CPE) — [`examples/cpe-gateway/`](examples/cpe-gateway/)
 
 The subscriber's primary connection point and local network management.
 Target devices: DOCSIS modems, fiber ONTs, Wi-Fi routers, fixed-wireless
@@ -103,6 +103,15 @@ gateways. Action categories: CPE management (reboot, uptime, factory reset),
 Wi-Fi controller (SSID, radio stats, client steering), LAN services (DHCP
 server, NAT, firewall, port forwarding), TR-069 / ACS (connection requests,
 RPC issuance, Inform handling).
+
+The current example drives a **real Raspberry Pi 4 running prplOS** through its
+serial console, provisioned at boot via TR-069 against a containerized ACS, and
+connected to a containerized ISP simulator. It covers the firewall
+default-deny posture, port-forward add/remove, LAN egress block, and
+persistence across reboot. Uniquely, it ships the **same five scenarios as both
+a pytest-bdd suite and a Robot Framework suite** — the architecture's
+framework-portability promise demonstrated end-to-end, reusing the same
+capability protocols, drivers, and operations unchanged.
 
 ### 2. Multimedia & Entertainment (Video) — *planned*
 
@@ -186,3 +195,13 @@ Refer to the README inside each example directory for the exact sequence
   operational failures; pass/fail criteria live in step definitions.
 - **Automatic Test Cleanup:** state-changing operations register their own
   teardown — cleanup runs automatically after each test in LIFO order.
+
+---
+
+## Contributing
+
+Contributions are welcome. We use the
+[Developer Certificate of Origin](https://developercertificate.org/) (DCO):
+sign off every commit with `git commit -s`, and a check runs on each pull
+request to confirm it. See [CONTRIBUTING.md](CONTRIBUTING.md) for the full
+details and the per-example development workflow.
