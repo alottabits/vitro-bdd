@@ -13,20 +13,18 @@ if TYPE_CHECKING:
 
 
 class NcNetworkProbeImpl:
-    """NetworkProbe implementation that shells out to ``nc -z`` on the device."""
+    """NetworkProbe implementation that shells out to ``nc`` / ``ping`` on the device."""
 
     def __init__(self, device: Any) -> None:  # noqa: ANN401
         self._device = device
 
-    def tcp_can_connect(self, host: str, port: int, timeout: int = 5) -> bool:
-        """Attempt a TCP connection to *host*:*port*.
+    def _rc_zero(self, cmd: str) -> bool:
+        """Run *cmd* and return whether it exited 0.
 
-        Runs ``nc -z -w <timeout> <host> <port>`` and returns ``True`` iff
-        the three-way handshake completes within the deadline. The marker
-        ``PROBE_RC=<exit>`` makes the result robust against console noise.
+        The marker ``PROBE_RC=<exit>`` makes the verdict robust against console
+        noise — a missing/garbled marker is treated as failure (unreachable).
         """
-        cmd = f"(nc -z -w {timeout} {host} {port}; echo PROBE_RC=$?)"
-        output = self._device.execute_command(cmd)
+        output = self._device.execute_command(f"({cmd}; echo PROBE_RC=$?)")
         for token in output.split():
             if token.startswith("PROBE_RC="):
                 try:
@@ -34,3 +32,28 @@ class NcNetworkProbeImpl:
                 except ValueError:
                     return False
         return False
+
+    def tcp_can_connect(self, host: str, port: int, timeout: int = 5) -> bool:
+        """Attempt a TCP connection to *host*:*port*.
+
+        Runs ``nc -z -w <timeout> <host> <port>`` and returns ``True`` iff
+        the three-way handshake completes within the deadline.
+        """
+        return self._rc_zero(f"nc -z -w {timeout} {host} {port}")
+
+    def icmp_can_reach(self, host: str, count: int = 1, timeout: int = 5) -> bool:
+        """Attempt an ICMP echo to *host*.
+
+        Runs ``ping -c <count> -W <timeout> <host>`` and returns ``True`` iff at
+        least one echo reply returns within the deadline (read-only).
+        """
+        return self._rc_zero(f"ping -c {count} -W {timeout} {host}")
+
+    def udp_can_reach(self, host: str, port: int, timeout: int = 5) -> bool:
+        """Attempt a UDP exchange with *host*:*port*.
+
+        Runs ``nc -u -z -w <timeout> <host> <port>``. UDP is connectionless, so a
+        definitive verdict depends on a responder at the target replying within
+        the deadline; without one this reflects only that the datagram was sent.
+        """
+        return self._rc_zero(f"nc -u -z -w {timeout} {host} {port}")
