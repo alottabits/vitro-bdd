@@ -99,6 +99,12 @@ def set_link_state(console: VitroPexpect, interface: str, state: str) -> None:
     console.expect(console._shell_prompt)
 
 
+def set_interface_mtu(console: VitroPexpect, interface: str, mtu: int) -> None:
+    """Set the interface MTU via `ip link set ... mtu`."""
+    console.sudo_sendline(f"ip link set {interface} mtu {mtu}")
+    console.expect(console._shell_prompt)
+
+
 def release_dhcp(console: VitroPexpect, interface: str) -> None:
     """Release the IPv4 lease on `interface` via `dhclient -r`."""
     console.sudo_sendline(f"dhclient -r {interface}")

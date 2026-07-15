@@ -141,6 +141,9 @@ class IperfTrafficGenerator(VitroDevice):
     def set_link_state(self, interface: str, state: str) -> None:
         _iface.set_link_state(self._require_console(), interface, state)
 
+    def set_interface_mtu_size(self, interface: str, mtu: int) -> None:
+        _iface.set_interface_mtu(self._require_console(), interface, mtu)
+
     def set_static_ip(self, interface, ip_address, netmask) -> None:
         _iface.set_static_ip(self._require_console(), interface, ip_address, netmask)
 
@@ -473,6 +476,9 @@ class IperfTrafficGenerator(VitroDevice):
 
         def set_link_state(self, interface: str, state: str) -> None:
             self._device.set_link_state(interface, state)
+
+        def set_interface_mtu_size(self, interface: str, mtu: int) -> None:
+            self._device.set_interface_mtu_size(interface, mtu)
 
         def enable_ipv6(self) -> None:
             self._device.execute_command("sysctl -w net.ipv6.conf.all.disable_ipv6=0")

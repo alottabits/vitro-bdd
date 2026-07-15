@@ -46,6 +46,9 @@ class LinuxIpInterfaceImpl:
     def set_link_state(self, interface: str, state: str) -> None:
         _iface.set_link_state(self._device._require_console(), interface, state)
 
+    def set_interface_mtu_size(self, interface: str, mtu: int) -> None:
+        _iface.set_interface_mtu(self._device._require_console(), interface, mtu)
+
     def enable_ipv6(self) -> None:
         self._device.execute_command("sysctl -w net.ipv6.conf.all.disable_ipv6=0")
 
