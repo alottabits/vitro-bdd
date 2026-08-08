@@ -347,6 +347,26 @@ Because capability protocols rely on type hints for nested namespaces (e.g., `ne
 - `vitro_config/environments/*.json` — environment-specific overrides (lab, simulator, CI).
 - `examples/<name>/test_suites/system_use_cases/*.md` — L0 requirements; the source of truth for what the BDD scenarios cover.
 
+#### Configuration boundary — three tiers
+
+The config files are **vitro's input, and only vitro's**. vitro's own initialization makes the boundary concrete: `vitro.main` reads the files exactly once, `parse_vitro_config` merges each inventory device entry with its `environment_def` block into one **per-device config slice**, and `vitro_register_devices` constructs each driver as `device_class(device_config, cmdline_args)` — the slice is *injected*; no driver receives a file path to open.
+
+| Tier | Reads |
+| --- | --- |
+| Orchestrator (vitro) | the config **files**, once, at startup |
+| Driver / capability impl | the injected `self._config` slice (plus, in deployment hooks, the in-memory `VitroConfig`); publishes the facts as typed properties |
+| Steps, keywords, helpers, operations | the typed properties off the device object — never a file, never the raw slice |
+
+Rules that follow, per layer:
+
+- A **driver** never calls vitro's `get_json()`, never `open()`s a config path, and never re-parses `cmdline_args.env_config` / `cmdline_args.inventory_config`. Every `VitroDevice` stores `cmdline_args`, so that leak is *possible* — it is prohibited: a driver property implemented as a file read bypasses the orchestrator's merge and can no longer be unit-tested by constructing the driver with a plain dict. The driver's initialization job is precisely to turn the injected slice into typed properties.
+- A **capability impl** reads the device's typed properties, or a slice its driver explicitly hands down. It touches neither files nor `VitroConfig`.
+- **Deployment hooks** may read the hook-passed `VitroConfig` (in-memory, orchestrator-provided, deployment-time only). When the fact needed is a peer *device's* property, prefer a typed `device_manager` lookup over the raw config dict.
+- The **test layer** reads device facts off the component object only. The pytest-vitro `vitro_config` fixture exposes the whole parsed config; it exists for orchestrator-level plumbing and is off-limits in step defs, keywords, helpers, and conftest modules.
+- **Secrets are a separate channel** (process environment / keyring — e.g. a boot hook resolving an API key through the plugin's secrets helper). Credentials are deliberately excluded from the config files; resolving one there is not a config-file read, and must not be "fixed" by moving the credential into the inventory.
+
+Two independent readers of one file drift: the orchestrator applies merges and defaults on the way from file to object, so any layer that re-reads the raw file can assert against a value the system under test was never given — and the disagreement is silent. The create-test-suite methodology judges the test-layer rule at its G3 gate as `G3-SEM-07` and the driver-layer rule as `G3-SEM-08`.
+
 ## 9. Architecture Decisions
 
 The decisions that shape this architecture are recorded in `docs/adr/`. Each ADR is immutable once accepted; superseded decisions get a new ADR that links back.
