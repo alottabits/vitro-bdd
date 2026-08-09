@@ -451,7 +451,7 @@ class TestCallerCallsCallee:
         phone2: MagicMock,
     ) -> None:
         caller_calls_callee(context_with_phones)
-        phone1.sip_phone.dial.assert_called_once_with(phone2.number)
+        phone1.sip_phone.dial.assert_called_once_with(phone2.sip_phone.number)
 
 
 class TestPhoneShouldStartRinging:
@@ -923,7 +923,7 @@ class TestPhoneNDialsPhoneM:
         phone2: MagicMock,
     ) -> None:
         phone1_dials_phone2(context_with_phones)
-        phone1.sip_phone.dial.assert_called_once_with(phone2.number)
+        phone1.sip_phone.dial.assert_called_once_with(phone2.sip_phone.number)
 
 
 class TestPhoneAnswersIncomingCall:

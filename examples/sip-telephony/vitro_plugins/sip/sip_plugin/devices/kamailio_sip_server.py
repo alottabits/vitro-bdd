@@ -64,14 +64,16 @@ class KamailioSipServer(VitroDevice):
         self._console: VitroPexpect | None = None
         self._ipv4 = config.get("ipv4_addr")
         self._ipv6 = config.get("ipv6_addr")
-        # SipServerDevice.aor_domain — the host part callers should embed in
-        # AORs targeting this server. Defaults to the bare hostname served by
-        # this testbed's sip-dns (``sipcenter``); override per-deployment via
-        # the inventory ``aor_domain`` config key.
-        self.aor_domain: str = config.get("aor_domain", "sipcenter")
 
         self.cli = KamailioCliRoute()
-        self.cli.sip_server = KamailioSipServerImpl(self)
+        # SipServer.aor_domain (testprotocols 0.8) — the host part callers
+        # embed in AORs targeting this server — lives on the capability impl.
+        # Defaults to the bare hostname served by this testbed's sip-dns
+        # (``sipcenter``); override per-deployment via the inventory
+        # ``aor_domain`` config key.
+        self.cli.sip_server = KamailioSipServerImpl(
+            self, aor_domain=config.get("aor_domain", "sipcenter")
+        )
         self.cli.pcap = LinuxPcapCaptureImpl(self)
         self.cli.file_transfer = LinuxFileTransferImpl(self)
 

@@ -18,8 +18,11 @@ logger = logging.getLogger(__name__)
 class KamailioSipServerImpl:
     """Kamailio SIP server capability implementation."""
 
-    def __init__(self, device: KamailioSipServer) -> None:
+    def __init__(self, device: KamailioSipServer, *, aor_domain: str = "sipcenter") -> None:
         self._device = device
+        # SipServer.aor_domain (testprotocols 0.8): AOR host-part identity
+        # lives on the capability.
+        self.aor_domain: str = aor_domain
 
     @property
     def name(self) -> str:
@@ -247,7 +250,7 @@ class KamailioSipServerImpl:
         return basic
 
     def subscribe_to_user(self, watcher: str, watched: str) -> None:
-        domain = self._device.aor_domain
+        domain = self.aor_domain
         self._post_jsonrpc(
             {
                 "jsonrpc": "2.0",
@@ -263,7 +266,7 @@ class KamailioSipServerImpl:
         )
 
     def notify_presence(self, user: str, status: str) -> None:
-        domain = self._device.aor_domain
+        domain = self.aor_domain
         basic = "open" if status.lower() in ("online", "available") else "closed"
         pidf = (
             "<?xml version='1.0' encoding='UTF-8'?>"

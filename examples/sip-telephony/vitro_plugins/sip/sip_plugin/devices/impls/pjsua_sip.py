@@ -47,8 +47,13 @@ def _pjsua_cmdline(
 class PjsuaSipPhoneImpl:
     """Inner class implementing the SipPhone template against a PjsuaPhone."""
 
-    def __init__(self, device: PjsuaPhone) -> None:
+    def __init__(self, device: PjsuaPhone, *, number: str = "") -> None:
         self._device = device
+        # SipPhone.number / .aors (testprotocols 0.8): line identity lives on
+        # the capability. aors is populated in phone_config() once the server
+        # FQDN is known. Single-line phone; multi-line testbeds would append.
+        self.number: str = number
+        self.aors: list[str] = []
         # Presence + MWI + offline-message state — maintained in-memory
         # because pjsua's interactive console does not expose these
         # observables directly.
@@ -64,9 +69,9 @@ class PjsuaSipPhoneImpl:
         """Write pjsip.conf so pjsua registers against *sipserver_fqdn*."""
         device = self._device
         device._sipserver_fqdn = sipserver_fqdn
-        device.aors = [f"sip:{device.number}@{sipserver_fqdn}"]
+        self.aors = [f"sip:{self.number}@{sipserver_fqdn}"]
         cfg = _pjsua_cmdline(
-            number=device.number,
+            number=self.number,
             sipserver_fqdn=sipserver_fqdn,
             sipserver_registrar_host=device.sipserver_registrar_host,
         )
