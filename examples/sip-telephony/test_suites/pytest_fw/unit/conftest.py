@@ -61,10 +61,11 @@ def _make_phone(name: str, number: str) -> MagicMock:
     """
     phone = MagicMock(name=name)
     phone.device_name = name
-    phone.number = number
-    phone.aors = [f"sip:{number}@sipcenter"]
 
     sip_phone = MagicMock(name=f"{name}.sip_phone")
+    # Line identity lives on the SipPhone capability (testprotocols 0.8).
+    sip_phone.number = number
+    sip_phone.aors = [f"sip:{number}@sipcenter"]
     sip_phone.is_idle.return_value = True
     sip_phone.is_ringing.return_value = False
     sip_phone.is_connected.return_value = False

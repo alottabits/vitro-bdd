@@ -305,7 +305,7 @@ def _extract_jsonrpc_payload(execute_command_mock):
 def test_set_mwi_status_posts_pua_publish(srv):
     """set_mwi_status(aor, waiting) issues a JSONRPC pua.publish via curl.
 
-    Caller passes the phone's own AOR (typically ``phone.aors[0]``). The
+    Caller passes the phone's own AOR (typically ``phone.sip_phone.aors[0]``). The
     presentity_uri in pua.publish must match what pjsua's MWI SUBSCRIBE
     recorded in kamailio's ``active_watchers`` row; passing the AOR
     through unchanged keeps that match correct regardless of whether the

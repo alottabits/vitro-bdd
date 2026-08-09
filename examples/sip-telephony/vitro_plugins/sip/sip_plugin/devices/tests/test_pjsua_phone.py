@@ -49,7 +49,7 @@ def test_device_type_registration(device_config, cmdline_args):
     with patch("sip_plugin.devices.pjsua_phone.open_console"):
         phone = PjsuaPhone(device_config, cmdline_args)
     assert phone.device_type == "linux_sip_phone"
-    assert phone.number == "1000"
+    assert phone.sip_phone.number == "1000"
     assert phone.phone_started is False
     assert isinstance(phone.sip_phone, object)
 

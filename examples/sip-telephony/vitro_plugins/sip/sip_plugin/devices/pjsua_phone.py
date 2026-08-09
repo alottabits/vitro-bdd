@@ -11,7 +11,7 @@ pjsua's interactive prompt.  The device pexpect console therefore stays
 inside pjsua's interactive session (prompt ``>>>``) from
 ``phone_start()`` until ``phone_kill()``.
 
-The device exposes ``.number`` (phone number) and ``.phone_started``
+The device exposes ``.sip_phone.number`` (phone number, on the capability) and ``.phone_started``
 (bool lifecycle flag) as top-level attributes. ``device_name`` is
 inherited from ``VitroDevice`` and used by step definitions for
 log / assertion messages.
@@ -53,19 +53,17 @@ class PjsuaPhone(VitroDevice):
     def __init__(self, config: dict, cmdline_args: Namespace) -> None:
         super().__init__(config, cmdline_args)
         self._console: VitroPexpect | None = None
-        self.number: str = config.get("number", "")
         self.sipserver_registrar_host: str | None = config.get(
             "sipserver_registrar_host"
         )
         self.phone_started: bool = False
         # Set in phone_config(); initial value is the legacy default.
         self._sipserver_fqdn: str = "sipcenter.boardfarm.com"
-        # SipPhoneDevice.aors — populated in phone_config() once the server
-        # FQDN is known. Single-line phone; multi-line testbeds would append.
-        self.aors: list[str] = []
 
         self.cli = PjsuaCliRoute()
-        self.cli.sip_phone = PjsuaSipPhoneImpl(self)
+        # Line identity (number / aors) lives on the SipPhone capability impl
+        # (testprotocols 0.8) — the driver hands the declared number over.
+        self.cli.sip_phone = PjsuaSipPhoneImpl(self, number=config.get("number", ""))
         self.cli.ip_interface = LinuxIpInterfaceImpl(self)
         self.cli.dhcp_client = LinuxDhcpClientImpl(self)
 

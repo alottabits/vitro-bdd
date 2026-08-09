@@ -76,7 +76,7 @@ def ensure_phone_registered(phone: SipPhoneDevice, sipcenter: SipServerDevice) -
         AssertionError: If phone is not registered
     """
     online_users = sipcenter.sip_server.get_online_users()
-    phone_number = phone.number
+    phone_number = phone.sip_phone.number
 
     if phone_number not in online_users:
         raise AssertionError(
@@ -272,7 +272,7 @@ def validate_use_case_phone_requirements(
     vt_context.sipcenter = sipcenter
     vt_context.scenario_start_time = datetime.datetime.now()
 
-    sipserver_fqdn = sipcenter.aor_domain
+    sipserver_fqdn = sipcenter.sip_server.aor_domain
     print(f"SIP server FQDN: {sipserver_fqdn}")
 
     phones_by_name = device_manager.get_devices_by_type(SipPhoneDevice)
@@ -291,20 +291,20 @@ def validate_use_case_phone_requirements(
         vt_context.configured_phones[name] = (name, phone)
 
         phone.sip_phone.phone_config(ipv6_flag=False, sipserver_fqdn=sipserver_fqdn)
-        sipcenter.sip_server.add_user(phone.number, password="1234")
+        sipcenter.sip_server.add_user(phone.sip_phone.number, password="1234")
         phone.sip_phone.phone_start()
         # Poll until pjsua registers (up to 20s — pjsua can take ~15s to register)
         deadline = time.monotonic() + 20
         registered_ok = False
         while time.monotonic() < deadline:
             online_users = sipcenter.sip_server.get_online_users()
-            if phone.number in online_users:
+            if phone.sip_phone.number in online_users:
                 registered_ok = True
                 break
             time.sleep(1)
         if not registered_ok:
             raise AssertionError(
-                f"Phone {phone.device_name} (number {phone.number}) did not register "
+                f"Phone {phone.device_name} (number {phone.sip_phone.number}) did not register "
                 f"within 20s. Online users: {online_users}"
             )
         registered.append((name, phone))
@@ -323,8 +323,8 @@ def validate_use_case_phone_requirements(
 def phone_registered(phone_name, number, vt_context):
     """Verify the named phone has the expected number and is registered."""
     phone = get_phone_by_name(vt_context, phone_name)
-    assert phone.number == number, (
-        f"Phone {phone_name} has number {phone.number}, expected {number}"
+    assert phone.sip_phone.number == number, (
+        f"Phone {phone_name} has number {phone.sip_phone.number}, expected {number}"
     )
     ensure_phone_registered(phone, vt_context.sipcenter)
     print(f"✓ Phone {phone_name} (number {number}) is registered")
@@ -348,8 +348,8 @@ def caller_calls_callee(vt_context):
     """Caller dials the callee's SIP number via pjsua."""
     caller = get_phone_by_role(vt_context, "caller")
     callee = get_phone_by_role(vt_context, "callee")
-    call_a_phone(caller.sip_phone, callee.number)
-    print(f"✓ {caller.device_name} dialled {callee.number}")
+    call_a_phone(caller.sip_phone, callee.sip_phone.number)
+    print(f"✓ {caller.device_name} dialled {callee.sip_phone.number}")
 
 
 @then("the {phone_role} phone should start ringing")
@@ -524,7 +524,7 @@ def phone_in_active_call(phone_role, vt_context):
 
     # Establish the background call: busy_maker → target_phone
     print(f"Setting up background call: {busy_maker_phone.device_name} -> {target_phone.device_name}")
-    call_a_phone(busy_maker_phone.sip_phone, target_phone.number)
+    call_a_phone(busy_maker_phone.sip_phone, target_phone.sip_phone.number)
 
     # Wait for target to start ringing
     print(f"Waiting for {target_phone.device_name} to start ringing...")
@@ -587,9 +587,9 @@ def phone_dials_callees_number(caller_role, callee_role, vt_context):
     """
     caller = get_phone_by_role(vt_context, caller_role)
     callee = get_phone_by_role(vt_context, callee_role)
-    print(f"Phone {caller.device_name} dialing {callee.number}...")
-    call_a_phone(caller.sip_phone, callee.number)
-    print(f"✓ Phone {caller.device_name} dialed {callee.number}")
+    print(f"Phone {caller.device_name} dialing {callee.sip_phone.number}...")
+    call_a_phone(caller.sip_phone, callee.sip_phone.number)
+    print(f"✓ Phone {caller.device_name} dialed {callee.sip_phone.number}")
 
     yield
 
@@ -851,7 +851,7 @@ def _register_phones_for_scenario(
     vt_context.sipcenter = sipcenter
     vt_context.scenario_start_time = datetime.datetime.now()
 
-    sipserver_fqdn = sipcenter.aor_domain
+    sipserver_fqdn = sipcenter.sip_server.aor_domain
     print(f"SIP server FQDN: {sipserver_fqdn}")
 
     phones_by_name = device_manager.get_devices_by_type(SipPhoneDevice)
@@ -871,7 +871,7 @@ def _register_phones_for_scenario(
         vt_context.configured_phones[name] = (name, phone)
 
         phone.sip_phone.phone_config(ipv6_flag=False, sipserver_fqdn=sipserver_fqdn)
-        sipcenter.sip_server.add_user(phone.number, password="1234")
+        sipcenter.sip_server.add_user(phone.sip_phone.number, password="1234")
         phone.sip_phone.phone_start()
         # Poll until pjsua registers (up to 20 s).
         deadline = time.monotonic() + 20
@@ -879,13 +879,13 @@ def _register_phones_for_scenario(
         online_users: list[str] = []
         while time.monotonic() < deadline:
             online_users = sipcenter.sip_server.get_online_users()
-            if phone.number in online_users:
+            if phone.sip_phone.number in online_users:
                 registered_ok = True
                 break
             time.sleep(1)
         if not registered_ok:
             raise AssertionError(
-                f"Phone {phone.device_name} (number {phone.number}) did not register "
+                f"Phone {phone.device_name} (number {phone.sip_phone.number}) did not register "
                 f"within 20s. Online users: {online_users}"
             )
         registered.append((name, phone))
@@ -914,14 +914,14 @@ def at_least_two_phones_registered(device_manager, vt_context):
 def _phone_dials_phone(caller_name: str, callee_name: str, vt_context: Any) -> None:
     caller = get_phone_by_name(vt_context, caller_name)
     callee = get_phone_by_name(vt_context, callee_name)
-    call_a_phone(caller.sip_phone, callee.number)
+    call_a_phone(caller.sip_phone, callee.sip_phone.number)
     # Populate caller/callee roles on vt_context so follow-up role-based
     # steps (e.g. UC-SIP-02's "both phones should be connected") resolve
     # without requiring an explicit "the following phones are required"
     # step to have run first.
     vt_context.caller = caller
     vt_context.callee = callee
-    print(f"{caller_name} dialed {callee_name} ({callee.number})")
+    print(f"{caller_name} dialed {callee_name} ({callee.sip_phone.number})")
 
 
 # NOTE: hard-coded phoneN dial variants rather than a single
@@ -1176,16 +1176,16 @@ def phone_has_voicemail_enabled(phone_name, vt_context):
     # Idempotent: delete any existing row, then insert fresh.
     sipcenter.execute_command(
         "mysql -uroot -p$KAM_DB_PWD kamailio -e "
-        f"\"DELETE FROM usr_preferences WHERE username='{phone.number}' "
+        f"\"DELETE FROM usr_preferences WHERE username='{phone.sip_phone.number}' "
         f"AND attribute='voicemail'\" 2>/dev/null || true"
     )
     sipcenter.execute_command(
         "mysql -uroot -p$KAM_DB_PWD kamailio -e "
         f'"INSERT INTO usr_preferences (uuid, username, domain, attribute, '
-        f"type, value) VALUES (UUID(), '{phone.number}', "
+        f"type, value) VALUES (UUID(), '{phone.sip_phone.number}', "
         f"'sipcenter.vitro.com', 'voicemail', 0, '1')\" 2>/dev/null"
     )
-    print(f"{phone_name} ({phone.number}) voicemail preference ENABLED")
+    print(f"{phone_name} ({phone.sip_phone.number}) voicemail preference ENABLED")
 
     yield
 
@@ -1194,10 +1194,10 @@ def phone_has_voicemail_enabled(phone_name, vt_context):
     try:
         sipcenter.execute_command(
             "mysql -uroot -p$KAM_DB_PWD kamailio -e "
-            f"\"DELETE FROM usr_preferences WHERE username='{phone.number}' "
+            f"\"DELETE FROM usr_preferences WHERE username='{phone.sip_phone.number}' "
             f"AND attribute='voicemail'\" 2>/dev/null || true"
         )
-        print(f"{phone_name} ({phone.number}) voicemail preference DISABLED (teardown)")
+        print(f"{phone_name} ({phone.sip_phone.number}) voicemail preference DISABLED (teardown)")
     except Exception as exc:  # noqa: BLE001
         print(f"Warning: could not clear voicemail AVP for {phone_name}: {exc}")
 
@@ -1212,10 +1212,10 @@ def phone_has_no_pending_voicemail(phone_name, vt_context):
     # Ensure phone1 (or whichever name) is known to the context — voicemail
     # scenarios rely on the Background having registered it.
     phone = get_phone_by_name(vt_context, phone_name)
-    vt_context.sipcenter.sip_server.clear_voicemail(phone.number)
-    count = vt_context.sipcenter.sip_server.get_voicemail_count(phone.number)
+    vt_context.sipcenter.sip_server.clear_voicemail(phone.sip_phone.number)
+    count = vt_context.sipcenter.sip_server.get_voicemail_count(phone.sip_phone.number)
     assert count == 0, (
-        f"{phone_name} ({phone.number}) still has {count} voicemail message(s) "
+        f"{phone_name} ({phone.sip_phone.number}) still has {count} voicemail message(s) "
         f"after clear"
     )
     print(f"✓ {phone_name} has no pending voicemail messages")
@@ -1231,7 +1231,7 @@ def phone_does_not_answer_no_answer_timeout(phone_name, vt_context):
     """
     phone = get_phone_by_name(vt_context, phone_name)
     print(
-        f"Waiting for no-answer timeout on {phone_name} ({phone.number}) "
+        f"Waiting for no-answer timeout on {phone_name} ({phone.sip_phone.number}) "
         f"— sleeping 35s ..."
     )
     time.sleep(35)
@@ -1298,7 +1298,7 @@ def phone_mailbox_has_n_unheard_message(phone_name, n, vt_context):
     deadline = time.monotonic() + 30
     actual = -1
     while time.monotonic() < deadline:
-        actual = vt_context.sipcenter.sip_server.get_voicemail_count(phone.number)
+        actual = vt_context.sipcenter.sip_server.get_voicemail_count(phone.sip_phone.number)
         if actual == expected:
             print(f"✓ {phone_name} mailbox has {expected} unheard message")
             return
@@ -1345,13 +1345,13 @@ def phone_has_n_unheard_voicemail_message(phone_name, n, vt_context):
     # pending state.
     expected = int(n)
     if expected > 0:
-        vt_context.sipcenter.sip_server.set_mwi_status(phone.aors[0], True)
+        vt_context.sipcenter.sip_server.set_mwi_status(phone.sip_phone.aors[0], True)
         print(
             f"✓ Admin shortcut: MWI set to waiting for {phone_name} "
             f"(simulating {expected} unheard message)"
         )
     else:
-        vt_context.sipcenter.sip_server.set_mwi_status(phone.aors[0], False)
+        vt_context.sipcenter.sip_server.set_mwi_status(phone.sip_phone.aors[0], False)
 
 
 @given("{phone_name} has {n} unheard voicemail messages")
@@ -1364,8 +1364,8 @@ def phone_has_n_unheard_voicemail_messages(phone_name, n, vt_context):
 def sip_server_clears_voicemail(phone_name, vt_context):
     """Clear the mailbox on disk + publish ``Messages-Waiting: no`` via MWI."""
     phone = get_phone_by_name(vt_context, phone_name)
-    vt_context.sipcenter.sip_server.clear_voicemail(phone.number)
-    vt_context.sipcenter.sip_server.set_mwi_status(phone.aors[0], False)
+    vt_context.sipcenter.sip_server.clear_voicemail(phone.sip_phone.number)
+    vt_context.sipcenter.sip_server.set_mwi_status(phone.sip_phone.aors[0], False)
     print(f"✓ sip server cleared {phone_name}'s voicemail and MWI")
 
 
