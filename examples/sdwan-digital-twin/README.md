@@ -6,18 +6,13 @@ Automated testing of SD-WAN / WAN Edge appliances using a fully containerized
 ## Quick Start
 
 ```bash
-# 1. Create a self-contained virtual environment
-uv venv --python 3.12 --seed .venv-3.12
+# 1. Create the .venv-3.12 environment from the committed lockfile
+#    (version pins live in pyproject.toml, full resolution in uv.lock)
+export UV_PROJECT_ENVIRONMENT=.venv-3.12
+uv sync
 source .venv-3.12/bin/activate
 
-# 2. Install vitro core (from PyPI), the test-side packages (local
-#    editable), the SD-WAN plugin, and pytest-bdd.
-uv pip install vitro
-uv pip install -e /path/to/testprotocols/packages/testprotocols
-uv pip install -e /path/to/testprotocols/packages/testoperations
-uv pip install pytest-vitro
-uv pip install -e vitro_plugins/sdwan/
-uv pip install "pytest-bdd>=8.1" pytest pytest-html httpx playwright
+# 2. Install the Playwright browser used by the dashboard checks
 .venv-3.12/bin/playwright install chromium
 
 # 3. Generate the testbed CA (one-time)
