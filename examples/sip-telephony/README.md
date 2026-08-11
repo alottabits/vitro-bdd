@@ -9,18 +9,13 @@ sip-segment OVS bridge.
 ## Quick Start
 
 ```bash
-# 1. Create the venv
-uv venv --python 3.12 --seed .venv-3.12
-source .venv-3.12/bin/activate
+# 1. Point uv at this example's venv location
+export UV_PROJECT_ENVIRONMENT=.venv-3.12
 
-# 2. Install vitro core (from PyPI), the test-side packages (local
-#    editable), the SIP plugin, and pytest-bdd.
-uv pip install vitro
-uv pip install -e /path/to/testprotocols/packages/testprotocols
-uv pip install -e /path/to/testprotocols/packages/testoperations
-uv pip install pytest-vitro
-uv pip install -e vitro_plugins/sip/
-uv pip install "pytest-bdd>=8.1" pytest pytest-html pexpect requests
+# 2. Create the .venv-3.12 environment from the committed lockfile
+#    (version pins live in pyproject.toml, full resolution in uv.lock)
+uv sync
+source .venv-3.12/bin/activate
 
 # 3. Start the testbed
 docker compose -p vitro-bdd-sip -f raikou/docker-compose-sip.yaml up -d

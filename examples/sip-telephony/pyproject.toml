@@ -1,0 +1,26 @@
+[project]
+name = "sip-telephony-example"
+version = "0.1.0"
+description = "Vitro example: SIP call-flow testing (Kamailio + pjsua testbed)"
+requires-python = ">=3.12"
+dependencies = [
+    # The framework and test-side packages this example is tested against.
+    "vitro==0.8.0",
+    "pytest-vitro==0.5.1",
+    "testprotocols==0.10.0",
+    "testoperations==0.10.0",
+    # This example's device plugin (editable, lives in-tree).
+    "vitro-sip",
+    # Test runner + step-definition dependencies.
+    "pytest",
+    "pytest-bdd>=8.1",
+    "pytest-html",
+    "pexpect>=4.9",
+    "requests",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+vitro-sip = { path = "vitro_plugins/sip", editable = true }
