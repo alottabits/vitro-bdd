@@ -16,20 +16,15 @@ testoperations, and testbed are reused unchanged.
 ## Quick Start
 
 ```bash
-# 1. Create a self-contained virtual environment
-uv venv --python 3.12 --seed .venv-3.12
+# 1. Create the .venv-3.12 environment from the committed lockfile
+#    (version pins live in pyproject.toml, full resolution in uv.lock)
+export UV_PROJECT_ENVIRONMENT=.venv-3.12
+uv sync
 source .venv-3.12/bin/activate
 
-# 2. Install vitro + pytest-vitro (from PyPI), the test-side packages
-#    (local editable from the testprotocols monorepo), the CPE plugin,
-#    pytest-bdd, plus Robot Framework and the vitro Robot bridge if you
-#    want to run the Robot suite (the latter isn't on PyPI yet).
-uv pip install vitro pytest-vitro
-uv pip install -e /path/to/testprotocols/packages/testprotocols
-uv pip install -e /path/to/testprotocols/packages/testoperations
-uv pip install -e vitro_plugins/cpe/
-uv pip install "pytest-bdd>=8.1" pytest pytest-html pexpect requests
-uv pip install robotframework -e /path/to/robotframework-vitro/  # optional
+# 2. Optional: add Robot Framework + the vitro Robot bridge to run the
+#    Robot suite (a later plain `uv sync` prunes these again)
+uv sync --group robot
 
 # 3. Connect the RPi
 #    - USB serial cable to /dev/ttyUSB0 (115200 8N1)
