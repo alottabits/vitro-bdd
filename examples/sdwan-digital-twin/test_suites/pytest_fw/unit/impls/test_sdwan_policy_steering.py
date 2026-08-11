@@ -12,7 +12,9 @@ from testprotocols.models.sdwan_appliance import (
     RuleProtocol,
     SteeringScope,
     UplinkSelectionRule,
+    UplinkSelectionSettings,
 )
+from testprotocols.models.wan_edge import SLAPolicy
 from testprotocols.sdwan_policy_manager import SdwanPolicyManager
 
 
@@ -96,3 +98,42 @@ def test_multiple_rules_not_yet_composable(impl: LinuxSdwanPolicyImpl) -> None:
 
     with pytest.raises(NotImplementedError, match="single"):
         impl.set_uplink_selection([mk("a"), mk("b")])
+
+
+def test_get_default_uplink_maps_gateway_to_label(
+    impl: LinuxSdwanPolicyImpl, device: MagicMock
+) -> None:
+    device.execute_command.return_value = "default via 10.10.2.2 dev eth-wan2"
+    assert impl.get_default_uplink() == "wan2"
+    device.execute_command.assert_called_with("ip route show default")
+
+
+def test_set_default_uplink_replaces_default_route(
+    impl: LinuxSdwanPolicyImpl, device: MagicMock
+) -> None:
+    impl.set_default_uplink("wan1")
+    device.execute_command.assert_called_with("ip route replace default via 10.10.1.2")
+
+
+def test_set_default_uplink_rejects_unknown_name(impl: LinuxSdwanPolicyImpl) -> None:
+    with pytest.raises(ValueError):
+        impl.set_default_uplink("wan9")
+
+
+def test_get_sla_policies_reads_device_store(
+    impl: LinuxSdwanPolicyImpl, device: MagicMock
+) -> None:
+    gold = SLAPolicy(name="gold", max_latency_ms=100.0, max_jitter_ms=20.0, max_loss_percent=1.0)
+    device._sla_policies = {"gold": gold}
+    assert impl.get_sla_policies() == [gold]
+
+
+def test_uplink_selection_settings_snapshot(
+    impl: LinuxSdwanPolicyImpl, device: MagicMock
+) -> None:
+    device.execute_command.return_value = "default via 10.10.1.2 dev eth-wan1"
+    impl.set_active_active_vpn(True)
+    settings = impl.get_uplink_selection_settings()
+    assert settings == UplinkSelectionSettings(
+        default_uplink="wan1", load_balancing_enabled=False, active_active_vpn=True
+    )

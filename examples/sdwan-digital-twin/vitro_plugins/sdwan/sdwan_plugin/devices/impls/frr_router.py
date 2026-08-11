@@ -17,7 +17,7 @@ from testprotocols.models.wan_edge import (
     TrafficShapingRule,
 )
 from testprotocols.models.firewall import FirewallRule
-from testprotocols.models.sdwan_appliance import BgpConfig, BgpPeerStatus, BgpSessionState, RuleProtocol, StaticRoute, UplinkSelectionRule
+from testprotocols.models.sdwan_appliance import BgpConfig, BgpPeerStatus, BgpSessionState, RuleProtocol, StaticRoute, UplinkSelectionRule, UplinkSelectionSettings
 
 logger = logging.getLogger(__name__)
 
@@ -273,6 +273,7 @@ class LinuxSdwanPolicyImpl:
     def __init__(self, device) -> None:
         self._device = device
         self._uplink_selection: list[UplinkSelectionRule] = []
+        self._active_active_vpn = False
 
     def apply_policy(self, policy: dict) -> None:
         """Apply PBR policy via FRR pbr-map, and optionally DSCP marking."""
@@ -512,6 +513,54 @@ class LinuxSdwanPolicyImpl:
                 )
             )
         return rules
+
+    def get_default_uplink(self) -> str:
+        """Map the live default route's gateway back to its WAN label.
+
+        With an ECMP (multipath) default route the first matching WAN
+        label in ``_wan_gateways`` order is reported.
+        """
+        device = self._device
+        out = device.execute_command("ip route show default")
+        for label, gateway in device._wan_gateways.items():
+            if f"via {gateway}" in out:
+                return label
+        raise RuntimeError(
+            f"default route {out!r} does not traverse a known WAN gateway "
+            f"({device._wan_gateways})"
+        )
+
+    def set_default_uplink(self, uplink: str) -> None:
+        """Point the default route at *uplink*'s gateway (rules untouched)."""
+        gateway = self._device._wan_gateways.get(uplink)
+        if not gateway:
+            raise ValueError(
+                f"unknown uplink {uplink!r}; have {sorted(self._device._wan_gateways)}"
+            )
+        self._device.execute_command(f"ip route replace default via {gateway}")
+
+    def get_sla_policies(self) -> list[SLAPolicy]:
+        """Read-back of the device-level SLA policy store."""
+        return list(self._device._sla_policies.values())
+
+    def get_uplink_selection_settings(self) -> UplinkSelectionSettings:
+        """Snapshot the twin's scalar uplink-selection settings.
+
+        Load balancing is inferred from a multipath default route;
+        ``active_active_vpn`` is the recorded intent flag — the twin has
+        no overlay tunnels.
+        """
+        out = self._device.execute_command("ip route show default")
+        return UplinkSelectionSettings(
+            default_uplink=self.get_default_uplink(),
+            load_balancing_enabled=out.count("nexthop") > 1,
+            active_active_vpn=self._active_active_vpn,
+        )
+
+    def set_active_active_vpn(self, enabled: bool) -> None:
+        """Record intent only — the twin has no overlay tunnels (cf.
+        ``performance_class`` handling in ``set_uplink_selection``)."""
+        self._active_active_vpn = enabled
 
 
 class LinuxStaticRoutesImpl:
