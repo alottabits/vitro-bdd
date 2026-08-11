@@ -137,3 +137,4 @@ def test_uplink_selection_settings_snapshot(
     assert settings == UplinkSelectionSettings(
         default_uplink="wan1", load_balancing_enabled=False, active_active_vpn=True
     )
+    assert device.execute_command.call_count == 1

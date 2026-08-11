@@ -514,21 +514,23 @@ class LinuxSdwanPolicyImpl:
             )
         return rules
 
+    def _uplink_from_route(self, out: str) -> str:
+        for label, gateway in self._device._wan_gateways.items():
+            if f"via {gateway}" in out:
+                return label
+        raise RuntimeError(
+            f"default route {out!r} does not traverse a known WAN gateway "
+            f"({self._device._wan_gateways})"
+        )
+
     def get_default_uplink(self) -> str:
         """Map the live default route's gateway back to its WAN label.
 
         With an ECMP (multipath) default route the first matching WAN
         label in ``_wan_gateways`` order is reported.
         """
-        device = self._device
-        out = device.execute_command("ip route show default")
-        for label, gateway in device._wan_gateways.items():
-            if f"via {gateway}" in out:
-                return label
-        raise RuntimeError(
-            f"default route {out!r} does not traverse a known WAN gateway "
-            f"({device._wan_gateways})"
-        )
+        out = self._device.execute_command("ip route show default")
+        return self._uplink_from_route(out)
 
     def set_default_uplink(self, uplink: str) -> None:
         """Point the default route at *uplink*'s gateway (rules untouched)."""
@@ -552,7 +554,7 @@ class LinuxSdwanPolicyImpl:
         """
         out = self._device.execute_command("ip route show default")
         return UplinkSelectionSettings(
-            default_uplink=self.get_default_uplink(),
+            default_uplink=self._uplink_from_route(out),
             load_balancing_enabled=out.count("nexthop") > 1,
             active_active_vpn=self._active_active_vpn,
         )
